@@ -23,6 +23,7 @@ import 'package:safedrive_ai/core/services/app_controller.dart';
 import 'package:safedrive_ai/core/services/location_service.dart';
 import 'package:safedrive_ai/core/services/motion_service.dart';
 import 'package:safedrive_ai/core/services/session_controller.dart';
+import 'package:safedrive_ai/core/theme/app_theme.dart';
 import 'package:safedrive_ai/features/driver_monitoring/data/camera_face_analyzer.dart';
 import 'package:safedrive_ai/features/driver_monitoring/domain/attention_tracker.dart';
 import 'package:safedrive_ai/features/drowsiness/domain/drowsiness_engine.dart';
@@ -30,6 +31,7 @@ import 'package:safedrive_ai/features/driving_detection/domain/driving_detector.
 import 'package:safedrive_ai/features/emergency/data/contacts_repository.dart';
 import 'package:safedrive_ai/features/emergency/domain/emergency_models.dart';
 import 'package:safedrive_ai/features/emergency/domain/emergency_workflow.dart';
+import 'package:safedrive_ai/features/profile/domain/driver_profile.dart';
 import 'package:safedrive_ai/features/settings/data/settings_repository.dart';
 import 'package:safedrive_ai/features/settings/domain/app_settings.dart';
 import 'package:safedrive_ai/features/trips/data/trip_repository.dart';
@@ -47,6 +49,8 @@ const _h = int.fromEnvironment('H', defaultValue: 844);
 const _top = int.fromEnvironment('TOP', defaultValue: 0);
 const _textScale = int.fromEnvironment('TEXT_SCALE_PCT', defaultValue: 100) / 100;
 const _outDir = String.fromEnvironment('OUT', defaultValue: 'build/screenshots');
+// navy | black | light | system (system follows the test platform: light).
+const _theme = String.fromEnvironment('THEME', defaultValue: 'navy');
 
 Future<void> _loadFonts() async {
   final plex = FontLoader('IBMPlexSansArabic');
@@ -101,7 +105,11 @@ class _Env {
     native = NativeBridge();
     trips = TripRepository(factory: databaseFactoryFfiNoIsolate, path: inMemoryDatabasePath);
     app = AppController(settingsRepo: SettingsRepository(), contactsRepo: ContactsRepository());
-    app.settings = AppSettings(locale: _locale, loadMapTiles: false);
+    app.settings = AppSettings(
+      locale: _locale,
+      loadMapTiles: false,
+      theme: AppThemeVariant.values.byName(_theme),
+    );
     app.contacts = _contacts;
     emergency = EmergencyWorkflow(gateway: _HoldGateway(), contactsLoader: () async => _contacts);
     session = SessionController(
@@ -194,7 +202,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
     final b = _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final img = await b.toImage(pixelRatio: _dpr);
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
-    final f = File('$_outDir/$_locale/$name.png')..createSync(recursive: true);
+    final f = File('$_outDir/$_locale${_theme == 'navy' ? '' : '_$_theme'}/$name.png')..createSync(recursive: true);
     f.writeAsBytesSync(data!.buffer.asUint8List());
   });
 }
@@ -326,6 +334,35 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     await _shot(tester, '9_trip_history');
+    await _finish(tester);
+  });
+
+  testWidgets('10 profile', (tester) async {
+    final env = await _setup(tester);
+    env.app
+      ..profileLoaded = true
+      ..profile = const DriverProfile(name: 'حامد', birthYear: 1990, bloodType: 'O+', vehicle: 'تويوتا كامري', shareInSos: true);
+    await tester.pumpWidget(env.build());
+    await tester.tap(find.byIcon(Icons.person_rounded).last);
+    await _shot(tester, '10_profile');
+    await _finish(tester);
+  });
+
+  testWidgets('11 onboarding (first launch)', (tester) async {
+    final env = await _setup(tester);
+    env.app
+      ..profileLoaded = true
+      ..profile = null;
+    await tester.pumpWidget(env.build());
+    await _shot(tester, '11_onboarding');
+    await _finish(tester);
+  });
+
+  testWidgets('12 general settings (theme)', (tester) async {
+    final env = await _setup(tester);
+    await tester.pumpWidget(env.build());
+    unawaited(_nav(tester).pushNamed('/settings/general'));
+    await _shot(tester, '12_general_settings');
     await _finish(tester);
   });
 }

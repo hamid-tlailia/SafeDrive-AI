@@ -8,8 +8,10 @@ import '../../core/theme/app_theme.dart';
 /// recreates the photographic header of the reference without bundling
 /// third-party imagery.
 class RoadScene extends StatelessWidget {
-  const RoadScene({super.key, this.laneColor = AppColors.cyan, this.showCar = true, this.tint});
-  final Color laneColor;
+  // ignore: prefer_initializing_formals
+  const RoadScene({super.key, Color? laneColor, this.showCar = true, this.tint}) : _laneColor = laneColor;
+  final Color? _laneColor;
+  Color get laneColor => _laneColor ?? AppColors.cyan;
   final bool showCar;
   final Color? tint;
 
@@ -196,9 +198,11 @@ class _RoadPainter extends CustomPainter {
 
 /// App logo: glowing shield containing a car and road.
 class ShieldLogo extends StatelessWidget {
-  const ShieldLogo({super.key, this.size = 96, this.color = AppColors.cyan});
+  // ignore: prefer_initializing_formals
+  const ShieldLogo({super.key, this.size = 96, Color? color}) : _color = color;
   final double size;
-  final Color color;
+  final Color? _color;
+  Color get color => _color ?? AppColors.cyan;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
@@ -309,7 +313,7 @@ class _BurstPainter extends CustomPainter {
       i == 0 ? p.moveTo(pt.dx, pt.dy) : p.lineTo(pt.dx, pt.dy);
     }
     canvas.drawPath(p, Paint()
-      ..shader = RadialGradient(colors: const [Colors.white, AppColors.amber, AppColors.orangeDeep, Color(0x00FF3B3B)],
+      ..shader = RadialGradient(colors: [Colors.white, AppColors.amber, AppColors.orangeDeep, Color(0x00FF3B3B)],
               stops: const [0, 0.25, 0.6, 1])
           .createShader(Rect.fromCircle(center: c, radius: s.height * 0.42)));
   }

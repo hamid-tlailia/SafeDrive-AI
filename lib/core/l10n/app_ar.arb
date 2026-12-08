@@ -313,5 +313,7 @@
   "profNotSet": "غير محدد",
   "profAge": "العمر",
   "profSaved": "تم الحفظ",
-  "profPrivacyNote": "لا تُرسل معلوماتك إلى أي خادم. تبقى على جهازك فقط."
+  "profPrivacyNote": "لا تُرسل معلوماتك إلى أي خادم. تبقى على جهازك فقط.",
+  "genThemeAuto": "تلقائي (حسب الهاتف)",
+  "genThemeLight": "فاتح"
 }

@@ -894,4 +894,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get profPrivacyNote =>
       'لا تُرسل معلوماتك إلى أي خادم. تبقى على جهازك فقط.';
+
+  @override
+  String get genThemeAuto => 'تلقائي (حسب الهاتف)';
+
+  @override
+  String get genThemeLight => 'فاتح';
 }

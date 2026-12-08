@@ -32,7 +32,7 @@ class GlowCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [AppColors.cardHi, AppColors.card],
@@ -292,17 +292,19 @@ class StatTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
-    this.valueColor = AppColors.cyan,
+    Color? valueColor,
     this.iconColor,
     this.onTap,
     this.iconWidget,
-  });
+  // ignore: prefer_initializing_formals
+  }) : _valueColor = valueColor;
 
   final IconData icon;
   final Widget? iconWidget;
   final String label;
   final String value;
-  final Color valueColor;
+  final Color? _valueColor;
+  Color get valueColor => _valueColor ?? AppColors.cyan;
   final Color? iconColor;
   final VoidCallback? onTap;
 
@@ -318,7 +320,7 @@ class StatTile extends StatelessWidget {
             Text(label,
                 textAlign: TextAlign.center,
                 maxLines: 2,
-                style: const TextStyle(fontSize: 13, color: AppColors.text, height: 1.2)),
+                style: TextStyle(fontSize: 13, color: AppColors.text, height: 1.2)),
             const SizedBox(height: 4),
             FittedBox(
               child: Text(value,
@@ -355,9 +357,11 @@ class StatusChip extends StatelessWidget {
 
 /// Full-screen background with a coloured radial glow (blue/orange/red).
 class GlowBackground extends StatelessWidget {
-  const GlowBackground({super.key, required this.child, this.color = AppColors.blue, this.intensity = 0.25});
+  // ignore: prefer_initializing_formals
+  const GlowBackground({super.key, required this.child, Color? color, this.intensity = 0.25}) : _color = color;
   final Widget child;
-  final Color color;
+  final Color? _color;
+  Color get color => _color ?? AppColors.blue;
   final double intensity;
 
   @override
@@ -478,6 +482,29 @@ class SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsetsDirectional.only(start: 6, top: 18, bottom: 8),
-        child: Text(text, style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600, fontSize: 14)),
+        child: Text(text, style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600, fontSize: 14)),
       );
+}
+
+/// Primary action pinned above the bottom edge of a screen: it stays within
+/// thumb reach while the content behind it scrolls.
+class PinnedActionBar extends StatelessWidget {
+  const PinnedActionBar({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [bg.withValues(alpha: 0), bg.withValues(alpha: 0.92), bg],
+          stops: const [0, 0.35, 1],
+        ),
+      ),
+      child: Padding(padding: const EdgeInsets.fromLTRB(16, 18, 16, 12), child: child),
+    );
+  }
 }

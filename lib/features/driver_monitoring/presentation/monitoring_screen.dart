@@ -35,7 +35,7 @@ class MonitoringScreen extends StatelessWidget {
 
               final (chipText, chipColor, chipIcon) = _chip(context, cam.state, a);
 
-              return ListView(
+              final list = ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
                   ScreenHeader(
@@ -43,13 +43,16 @@ class MonitoringScreen extends StatelessWidget {
                     trailing: kDiagnosticsBuild
                         ? IconButton(
                             tooltip: 'Diagnostics',
-                            icon: const Icon(Icons.bug_report_rounded, color: AppColors.orange),
+                            icon: Icon(Icons.bug_report_rounded, color: AppColors.orange),
                             onPressed: () => Navigator.of(context).pushNamed(Routes.diagnostics),
                           )
                         : Pulse(
                             enabled: tracking,
-                            child: Icon(Icons.monitor_heart_rounded,
-                                color: tracking ? AppColors.cyan : AppColors.textFaint, size: 28),
+                            child: Icon(
+                              Icons.monitor_heart_rounded,
+                              color: tracking ? AppColors.cyan : AppColors.textFaint,
+                              size: 28,
+                            ),
                           ),
                   ),
                   const SizedBox(height: 6),
@@ -58,123 +61,149 @@ class MonitoringScreen extends StatelessWidget {
                     child: GlowCard(
                       padding: EdgeInsets.zero,
                       glow: tracking ? AppColors.green : null,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: _CameraArea(),
-                      ),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(18), child: _CameraArea()),
                     ),
                   ),
                   Transform.translate(
                     offset: const Offset(0, -22),
-                    child: Center(child: StatusChip(label: chipText, color: chipColor, icon: chipIcon)),
+                    child: Center(
+                      child: StatusChip(label: chipText, color: chipColor, icon: chipIcon),
+                    ),
                   ),
                   if (tracking && s.alertState.motion == MotionContext.stationary)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(children: [
-                        const Icon(Icons.local_parking_rounded, color: AppColors.textMuted, size: 18),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(l.monStationaryPaused,
-                              style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+                      child: Row(
+                        children: [
+                          Icon(Icons.local_parking_rounded, color: AppColors.textMuted, size: 18),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              l.monStationaryPaused,
+                              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: StatTile(
+                          icon: Icons.face_retouching_natural,
+                          iconColor: AppColors.cyan,
+                          label: l.monHeadPosition,
+                          value: !tracking
+                              ? '—'
+                              : switch (a.headState) {
+                                  HeadState.down => l.monHeadDown,
+                                  HeadState.away => l.monHeadAway,
+                                  HeadState.centered => l.monHeadStable,
+                                  HeadState.unknown => '—',
+                                },
+                          valueColor: a.headState == HeadState.centered ? AppColors.cyan : AppColors.orange,
                         ),
-                      ]),
-                    ),
-                  Row(children: [
-                    Expanded(
-                      child: StatTile(
-                        icon: Icons.face_retouching_natural,
-                        iconColor: AppColors.cyan,
-                        label: l.monHeadPosition,
-                        value: !tracking
-                            ? '—'
-                            : switch (a.headState) {
-                                HeadState.down => l.monHeadDown,
-                                HeadState.away => l.monHeadAway,
-                                HeadState.centered => l.monHeadStable,
-                                HeadState.unknown => '—',
-                              },
-                        valueColor: a.headState == HeadState.centered ? AppColors.cyan : AppColors.orange,
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: StatTile(
-                        icon: Icons.remove_red_eye_outlined,
-                        iconColor: AppColors.cyan,
-                        label: l.monBlinkRate,
-                        value: tracking && a.blinksPerMinute != null
-                            ? l.monPerMinute(a.blinksPerMinute!.round().toString())
-                            : '—',
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: StatTile(
+                          icon: Icons.remove_red_eye_outlined,
+                          iconColor: AppColors.cyan,
+                          label: l.monBlinkRate,
+                          value: tracking && a.blinksPerMinute != null
+                              ? l.monPerMinute(a.blinksPerMinute!.round().toString())
+                              : '—',
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: StatTile(
-                        icon: Icons.visibility_rounded,
-                        iconColor: AppColors.cyan,
-                        label: l.monEyeOpen,
-                        value: tracking && a.openness != null ? '${(a.openness! * 100).round()}%' : '—',
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: StatTile(
+                          icon: Icons.visibility_rounded,
+                          iconColor: AppColors.cyan,
+                          label: l.monEyeOpen,
+                          value: tracking && a.openness != null ? '${(a.openness! * 100).round()}%' : '—',
+                        ),
                       ),
-                    ),
-                  ]),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   GlowCard(
                     padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
-                    child: Column(children: [
-                      AttentionChart(
-                        points: List.of(s.liveChart),
-                        color: AppColors.green,
-                        height: 80,
-                        window: const Duration(seconds: 60),
-                        emptyLabel: l.monCalibrating,
-                      ),
-                      const SizedBox(height: 8),
-                      Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                        _Mini(label: l.monPerclos, value: a.perclos == null ? '—' : '${(a.perclos! * 100).toStringAsFixed(0)}%'),
-                        _Mini(label: l.monYawns, value: tracking ? '${a.yawnsInWindow}' : '—'),
-                        _Mini(label: l.monNods, value: tracking ? '${a.nodsInWindow}' : '—'),
-                        _Mini(label: 'FPS', value: cam.state == CameraState.running ? cam.fps.toStringAsFixed(0) : '—'),
-                      ]),
-                    ]),
+                    child: Column(
+                      children: [
+                        AttentionChart(
+                          points: List.of(s.liveChart),
+                          color: AppColors.green,
+                          height: 80,
+                          window: const Duration(seconds: 60),
+                          emptyLabel: l.monCalibrating,
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            _Mini(
+                              label: l.monPerclos,
+                              value: a.perclos == null ? '—' : '${(a.perclos! * 100).toStringAsFixed(0)}%',
+                            ),
+                            _Mini(label: l.monYawns, value: tracking ? '${a.yawnsInWindow}' : '—'),
+                            _Mini(label: l.monNods, value: tracking ? '${a.nodsInWindow}' : '—'),
+                            _Mini(
+                              label: 'FPS',
+                              value: cam.state == CameraState.running ? cam.fps.toStringAsFixed(0) : '—',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
                   GlowCard(
-                    child: Row(children: [
-                      const Icon(Icons.verified_user_rounded, color: AppColors.green, size: 30),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(l.monContinuous, style: const TextStyle(fontSize: 15, height: 1.3)),
-                          const SizedBox(height: 4),
-                          Text(l.monLocalOnly, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                        ]),
-                      ),
-                    ]),
-                  ),
-                  const SizedBox(height: 16),
-                  if (cam.state != CameraState.running && cam.state != CameraState.starting)
-                    GlowButton(
-                      label: l.startMonitoring,
-                      color: AppColors.cyan,
-                      colorEnd: AppColors.blue,
-                      textColor: AppColors.bgDeep,
-                      icon: Icons.videocam_rounded,
-                      onPressed: () async {
-                        await PermissionService().requestSessionPermissions();
-                        if (!s.isSessionActive) await s.startManualSession();
-                        await s.startMonitoring();
-                      },
-                    )
-                  else
-                    GlowButton(
-                      label: l.stopMonitoring,
-                      color: AppColors.red,
-                      filled: false,
-                      icon: Icons.videocam_off_rounded,
-                      onPressed: () => s.stopMonitoring(),
+                    child: Row(
+                      children: [
+                        Icon(Icons.verified_user_rounded, color: AppColors.green, size: 30),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(l.monContinuous, style: const TextStyle(fontSize: 15, height: 1.3)),
+                              const SizedBox(height: 4),
+                              Text(l.monLocalOnly, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  const SizedBox(height: 20),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              );
+              return Column(
+                children: [
+                  Expanded(child: list),
+                  PinnedActionBar(
+                    child: (cam.state != CameraState.running && cam.state != CameraState.starting)
+                        ? GlowButton(
+                            label: l.startMonitoring,
+                            color: AppColors.cyan,
+                            colorEnd: AppColors.blue,
+                            textColor: AppColors.bgDeep,
+                            icon: Icons.videocam_rounded,
+                            onPressed: () async {
+                              await PermissionService().requestSessionPermissions();
+                              if (!s.isSessionActive) await s.startManualSession();
+                              await s.startMonitoring();
+                            },
+                          )
+                        : GlowButton(
+                            label: l.stopMonitoring,
+                            color: AppColors.red,
+                            filled: false,
+                            icon: Icons.videocam_off_rounded,
+                            onPressed: () => s.stopMonitoring(),
+                          ),
+                  ),
                 ],
               );
             },
@@ -202,10 +231,15 @@ class _Mini extends StatelessWidget {
   final String label;
   final String value;
   @override
-  Widget build(BuildContext context) => Column(children: [
-        Text(value, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.cyan)),
-        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
-      ]);
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(
+        value,
+        style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.cyan),
+      ),
+      Text(label, style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+    ],
+  );
 }
 
 class _CameraArea extends StatelessWidget {
@@ -217,29 +251,47 @@ class _CameraArea extends StatelessWidget {
     final c = cam.controller;
 
     Widget message(IconData icon, String title, String hint, {Widget? action}) => Container(
-          color: AppColors.bgDeep,
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, size: 56, color: AppColors.textMuted),
-            const SizedBox(height: 12),
-            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Text(hint, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textMuted)),
-            if (action != null) ...[const SizedBox(height: 14), action],
-          ]),
-        );
+      color: AppColors.bgDeep,
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 56, color: AppColors.textMuted),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            hint,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textMuted),
+          ),
+          if (action != null) ...[const SizedBox(height: 14), action],
+        ],
+      ),
+    );
 
     switch (cam.state) {
       case CameraState.off:
         return message(Icons.videocam_off_rounded, l.monCameraOff, l.monCameraOffHint);
       case CameraState.starting:
-        return Container(color: AppColors.bgDeep, child: const Center(child: CircularProgressIndicator()));
+        return Container(
+          color: AppColors.bgDeep,
+          child: const Center(child: CircularProgressIndicator()),
+        );
       case CameraState.permissionDenied:
-        return message(Icons.no_photography_rounded, l.monCameraPermission, '',
-            action: TextButton(
-              onPressed: () => PermissionService().openSystemSettings(),
-              child: Text(l.monGrantPermission),
-            ));
+        return message(
+          Icons.no_photography_rounded,
+          l.monCameraPermission,
+          '',
+          action: TextButton(
+            onPressed: () => PermissionService().openSystemSettings(),
+            child: Text(l.monGrantPermission),
+          ),
+        );
       case CameraState.noCamera:
       case CameraState.error:
         return message(Icons.error_outline_rounded, l.monCameraError, cam.errorCode ?? '');
@@ -251,34 +303,50 @@ class _CameraArea extends StatelessWidget {
     final a = sc.session.attention;
     final ok = a.isTracking;
     final noFace = a.tracking == TrackingStatus.noFace;
-    return Stack(fit: StackFit.expand, children: [
-      FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(
-          // Preview size is landscape-oriented; swap for portrait.
-          width: c.value.previewSize?.height ?? 480,
-          height: c.value.previewSize?.width ?? 640,
-          child: Stack(fit: StackFit.expand, children: [
-            CameraPreview(c),
-            CustomPaint(painter: _OverlayPainter(cam.overlay, mirror: cam.isFront, ok: ok)),
-          ]),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            // Preview size is landscape-oriented; swap for portrait.
+            width: c.value.previewSize?.height ?? 480,
+            height: c.value.previewSize?.width ?? 640,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CameraPreview(c),
+                CustomPaint(
+                  painter: _OverlayPainter(cam.overlay, mirror: cam.isFront, ok: ok),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
-      if (!ok && a.tracking != TrackingStatus.notStarted)
-        Container(
-          color: Colors.black.withValues(alpha: 0.45),
-          padding: const EdgeInsets.all(20),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(noFace ? Icons.face_retouching_off : Icons.light_mode_outlined, color: AppColors.orange, size: 44),
-            const SizedBox(height: 8),
-            Text(noFace ? l.monNoFace : l.monLowQuality,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-            Text(noFace ? l.monNoFaceHint : l.monLowQualityHint,
-                textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textMuted)),
-          ]),
-        ),
-    ]);
+        if (!ok && a.tracking != TrackingStatus.notStarted)
+          Container(
+            color: Colors.black.withValues(alpha: 0.45),
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(noFace ? Icons.face_retouching_off : Icons.light_mode_outlined, color: AppColors.orange, size: 44),
+                const SizedBox(height: 8),
+                Text(
+                  noFace ? l.monNoFace : l.monLowQuality,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+                ),
+                Text(
+                  noFace ? l.monNoFaceHint : l.monLowQualityHint,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textMuted),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -310,10 +378,18 @@ class _OverlayPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     final path = Path()
-      ..moveTo(r.left, r.top + len)..lineTo(r.left, r.top)..lineTo(r.left + len, r.top)
-      ..moveTo(r.right - len, r.top)..lineTo(r.right, r.top)..lineTo(r.right, r.top + len)
-      ..moveTo(r.right, r.bottom - len)..lineTo(r.right, r.bottom)..lineTo(r.right - len, r.bottom)
-      ..moveTo(r.left + len, r.bottom)..lineTo(r.left, r.bottom)..lineTo(r.left, r.bottom - len);
+      ..moveTo(r.left, r.top + len)
+      ..lineTo(r.left, r.top)
+      ..lineTo(r.left + len, r.top)
+      ..moveTo(r.right - len, r.top)
+      ..lineTo(r.right, r.top)
+      ..lineTo(r.right, r.top + len)
+      ..moveTo(r.right, r.bottom - len)
+      ..lineTo(r.right, r.bottom)
+      ..lineTo(r.right - len, r.bottom)
+      ..moveTo(r.left + len, r.bottom)
+      ..lineTo(r.left, r.bottom)
+      ..lineTo(r.left, r.bottom - len);
     canvas.drawPath(path, glow);
     canvas.drawPath(path, p);
 

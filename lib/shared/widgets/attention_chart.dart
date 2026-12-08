@@ -20,17 +20,19 @@ class AttentionChart extends StatelessWidget {
   const AttentionChart({
     super.key,
     required this.points,
-    this.color = AppColors.green,
+    Color? color,
     this.height = 90,
     this.showTimeAxis = false,
     this.fill = true,
     this.colorForValue,
     this.window,
     this.emptyLabel,
-  });
+  // ignore: prefer_initializing_formals
+  }) : _color = color;
 
   final List<ChartPoint> points;
-  final Color color;
+  final Color? _color;
+  Color get color => _color ?? AppColors.green;
   final double height;
   final bool showTimeAxis;
   final bool fill;
@@ -49,7 +51,7 @@ class AttentionChart extends StatelessWidget {
       height: height + (showTimeAxis ? 22 : 0),
       child: valid < 2
           ? Center(
-              child: Text(emptyLabel ?? '—', style: const TextStyle(color: AppColors.textFaint)),
+              child: Text(emptyLabel ?? '—', style: TextStyle(color: AppColors.textFaint)),
             )
           : CustomPaint(
               painter: _ChartPainter(points, color, showTimeAxis, fill, colorForValue, window,
@@ -162,7 +164,7 @@ class _ChartPainter extends CustomPainter {
       for (var i = 0; i <= 3; i++) {
         final t = start.add(Duration(milliseconds: (span * i / 3).round()));
         final tp = TextPainter(
-          text: TextSpan(text: f.format(t), style: const TextStyle(color: AppColors.textMuted, fontSize: 11, fontFamily: AppTheme.fontFamily)),
+          text: TextSpan(text: f.format(t), style: TextStyle(color: AppColors.textMuted, fontSize: 11, fontFamily: AppTheme.fontFamily)),
           textDirection: TextDirection.ltr,
         )..layout();
         final tx = (size.width * i / 3 - tp.width / 2).clamp(0.0, size.width - tp.width);

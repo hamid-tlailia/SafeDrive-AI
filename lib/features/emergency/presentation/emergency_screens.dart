@@ -47,10 +47,10 @@ class CrashScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 22),
                   child: Column(children: [
                     const SizedBox(height: 18),
-                    const GlowIcon(Icons.warning_amber_rounded, color: AppColors.red, size: 88),
+                    GlowIcon(Icons.warning_amber_rounded, color: AppColors.red, size: 88),
                     Text(l.crashTitle,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w700, color: AppColors.amber)),
+                        style: TextStyle(fontSize: 27, fontWeight: FontWeight.w700, color: AppColors.amber)),
                     Text(l.crashAreYouOk, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
                     const Spacer(),
                     const CrashIllustration(height: 150),
@@ -156,7 +156,7 @@ class SosScreen extends StatelessWidget {
                         height: 150,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: const RadialGradient(colors: [Color(0xFFFF5A5A), AppColors.redDeep]),
+                          gradient: RadialGradient(colors: [Color(0xFFFF5A5A), AppColors.redDeep]),
                           border: Border.all(color: const Color(0xFFFF8A8A), width: 3),
                           boxShadow: [BoxShadow(color: AppColors.red.withValues(alpha: 0.7), blurRadius: 40, spreadRadius: 4)],
                         ),
@@ -176,7 +176,7 @@ class SosScreen extends StatelessWidget {
                   if (em.noContacts)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(l.sosNoContacts, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.amber)),
+                      child: Text(l.sosNoContacts, textAlign: TextAlign.center, style: TextStyle(color: AppColors.amber)),
                     ),
                   const SizedBox(height: 14),
                   _MapPreview(loc: loc, tiles: sc.app.settings.loadMapTiles),
@@ -221,7 +221,7 @@ class SosScreen extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
                       child: Text(l.sosSentNote,
-                          textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textFaint, fontSize: 12)),
+                          textAlign: TextAlign.center, style: TextStyle(color: AppColors.textFaint, fontSize: 12)),
                     ),
                   const SizedBox(height: 20),
                 ]);
@@ -287,8 +287,8 @@ class _Detail extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsetsDirectional.only(start: 40, top: 2, bottom: 2),
         child: Row(children: [
-          Expanded(child: Text(text, style: const TextStyle(color: AppColors.textMuted, fontSize: 13))),
-          Text(statusText(l, status), style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+          Expanded(child: Text(text, style: TextStyle(color: AppColors.textMuted, fontSize: 13))),
+          Text(statusText(l, status), style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
         ]),
       );
 }
@@ -311,9 +311,9 @@ class _MapPreview extends StatelessWidget {
           child: fix == null
               ? Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.location_searching_rounded, color: AppColors.textMuted, size: 36),
+                    Icon(Icons.location_searching_rounded, color: AppColors.textMuted, size: 36),
                     const SizedBox(height: 6),
-                    Text(l.sosLocationUnavailable, style: const TextStyle(color: AppColors.textMuted)),
+                    Text(l.sosLocationUnavailable, style: TextStyle(color: AppColors.textMuted)),
                   ]),
                 )
               : Stack(children: [
@@ -335,13 +335,13 @@ class _MapPreview extends StatelessWidget {
                             width: 44,
                             height: 44,
                             alignment: Alignment.topCenter,
-                            child: const Icon(Icons.location_on_rounded, color: AppColors.red, size: 44),
+                            child: Icon(Icons.location_on_rounded, color: AppColors.red, size: 44),
                           ),
                         ]),
                       ],
                     )
                   else
-                    const Center(child: Icon(Icons.location_on_rounded, color: AppColors.red, size: 52)),
+                    Center(child: Icon(Icons.location_on_rounded, color: AppColors.red, size: 52)),
                   PositionedDirectional(
                     start: 8,
                     bottom: 8,

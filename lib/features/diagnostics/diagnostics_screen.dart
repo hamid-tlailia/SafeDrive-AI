@@ -138,7 +138,7 @@ class DiagnosticsScreen extends StatelessWidget {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Test: treat vehicle as moving', style: TextStyle(fontSize: 14)),
-                subtitle: const Text('Allows testing the red eye-closure alarm while parked. Diagnostic build only.',
+                subtitle: Text('Allows testing the red eye-closure alarm while parked. Diagnostic build only.',
                     style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                 value: s.debugTreatAsMoving,
                 onChanged: (v) => s.debugTreatAsMoving = v,
@@ -160,9 +160,9 @@ class DiagnosticsScreen extends StatelessWidget {
     );
   }
 
-  static const _ok = AppColors.green;
-  static const _warn = AppColors.orange;
-  static const _bad = AppColors.red;
+  static final _ok = AppColors.green;
+  static final _warn = AppColors.orange;
+  static final _bad = AppColors.red;
 
   static Color? _levelColor(String n) => switch (n) {
         'critical' => _bad,
@@ -251,14 +251,14 @@ class _Section extends StatelessWidget {
           border: Border.all(color: AppColors.border),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.cyan)),
+          Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.cyan)),
           const SizedBox(height: 6),
           for (final r in rows)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 1.5),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (r.$1.isNotEmpty)
-                  SizedBox(width: 150, child: Text(r.$1, style: const TextStyle(fontSize: 12, color: AppColors.textMuted))),
+                  SizedBox(width: 150, child: Text(r.$1, style: TextStyle(fontSize: 12, color: AppColors.textMuted))),
                 Expanded(
                   child: Text(r.$2,
                       style: TextStyle(fontSize: 12, fontFamily: 'monospace', color: r.$3 ?? AppColors.text)),

@@ -41,9 +41,9 @@ class ContactsScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 30),
               child: Column(children: [
-                const Icon(Icons.contact_phone_outlined, size: 56, color: AppColors.textFaint),
+                Icon(Icons.contact_phone_outlined, size: 56, color: AppColors.textFaint),
                 const SizedBox(height: 8),
-                Text(l.contactsEmpty, style: const TextStyle(color: AppColors.textMuted)),
+                Text(l.contactsEmpty, style: TextStyle(color: AppColors.textMuted)),
               ]),
             ),
           for (var i = 0; i < list.length; i++)
@@ -55,14 +55,14 @@ class ContactsScreen extends StatelessWidget {
                 child: Row(children: [
                   CircleAvatar(
                     backgroundColor: AppColors.orange.withValues(alpha: 0.25),
-                    child: Text('${i + 1}', style: const TextStyle(color: AppColors.orange, fontWeight: FontWeight.w700)),
+                    child: Text('${i + 1}', style: TextStyle(color: AppColors.orange, fontWeight: FontWeight.w700)),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(list[i].name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                       Text(list[i].phone,
-                          textDirection: TextDirection.ltr, style: const TextStyle(color: AppColors.textMuted)),
+                          textDirection: TextDirection.ltr, style: TextStyle(color: AppColors.textMuted)),
                       Text(i == 0 ? l.contactPrimary : l.contactPriority(i + 1),
                           style: TextStyle(fontSize: 12, color: i == 0 ? AppColors.orange : AppColors.textFaint)),
                     ]),
@@ -70,7 +70,7 @@ class ContactsScreen extends StatelessWidget {
                   if (i > 0)
                     IconButton(
                       tooltip: l.contactMoveUp,
-                      icon: const Icon(Icons.arrow_upward_rounded, color: AppColors.cyan),
+                      icon: Icon(Icons.arrow_upward_rounded, color: AppColors.cyan),
                       onPressed: () {
                         final m = [...list];
                         final c = m.removeAt(i);
@@ -80,12 +80,12 @@ class ContactsScreen extends StatelessWidget {
                     ),
                   IconButton(
                     tooltip: l.edit,
-                    icon: const Icon(Icons.edit_rounded, color: AppColors.textMuted),
+                    icon: Icon(Icons.edit_rounded, color: AppColors.textMuted),
                     onPressed: () => _edit(context, list[i]),
                   ),
                   IconButton(
                     tooltip: l.delete,
-                    icon: const Icon(Icons.delete_outline_rounded, color: AppColors.red),
+                    icon: Icon(Icons.delete_outline_rounded, color: AppColors.red),
                     onPressed: () async {
                       final ok = await _confirm(context, l.contactDeleteConfirm(list[i].name));
                       if (ok) await app.saveContacts([...list]..removeAt(i));
@@ -245,7 +245,7 @@ Future<bool> _confirm(BuildContext context, String text) async {
           content: Text(text),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.cancel)),
-            TextButton(onPressed: () => Navigator.pop(c, true), child: Text(l.delete, style: const TextStyle(color: AppColors.red))),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: Text(l.delete, style: TextStyle(color: AppColors.red))),
           ],
         ),
       ) ??
@@ -389,7 +389,7 @@ class _EmergencySettingsScreenState extends State<EmergencySettingsScreen> {
           ],
           SectionLabel(l.emgHistory),
           if (_history.isEmpty)
-            Text(l.emgHistoryEmpty, style: const TextStyle(color: AppColors.textMuted))
+            Text(l.emgHistoryEmpty, style: TextStyle(color: AppColors.textMuted))
           else
             for (final h in _history)
               Padding(
@@ -402,7 +402,7 @@ class _EmergencySettingsScreenState extends State<EmergencySettingsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
-                    Text(h.summary, textDirection: TextDirection.ltr, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                    Text(h.summary, textDirection: TextDirection.ltr, style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
                   ]),
                 ),
               ),
@@ -466,7 +466,7 @@ class _SliderRow extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600))),
-              Text(valueLabel, style: const TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w700)),
+              Text(valueLabel, style: TextStyle(color: AppColors.cyan, fontWeight: FontWeight.w700)),
             ]),
             Slider(value: value.clamp(min, max), min: min, max: max, divisions: divisions, onChanged: onChanged),
           ]),
@@ -516,7 +516,7 @@ class AlertSettingsScreen extends StatelessWidget {
                 onSelectionChanged: (v) => up(s.copyWith(sensitivity: v.first)),
               ),
               const SizedBox(height: 8),
-              Text(l.alSensitivityHint, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+              Text(l.alSensitivityHint, style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
             ]),
           ),
           SectionLabel(l.alThresholds),
@@ -551,7 +551,7 @@ class AlertSettingsScreen extends StatelessWidget {
   Widget _kv(String k, String v) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(children: [
-          Expanded(child: Text(k, style: const TextStyle(color: AppColors.textMuted))),
+          Expanded(child: Text(k, style: TextStyle(color: AppColors.textMuted))),
           Text(v, textDirection: TextDirection.ltr, style: const TextStyle(fontWeight: FontWeight.w600)),
         ]),
       );
@@ -617,7 +617,7 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
               ),
               if (_count != null) ...[
                 const SizedBox(height: 8),
-                Text(l.camDetectedCameras(_count!), style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                Text(l.camDetectedCameras(_count!), style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
               ],
             ]),
           ),
@@ -627,9 +627,9 @@ class _CameraSettingsScreenState extends State<CameraSettingsScreen> {
           SectionLabel(l.camExternal),
           GlowCard(
             child: Row(children: [
-              const Icon(Icons.usb_rounded, color: AppColors.textMuted),
+              Icon(Icons.usb_rounded, color: AppColors.textMuted),
               const SizedBox(width: 12),
-              Expanded(child: Text(l.camExternalInfo, style: const TextStyle(color: AppColors.textMuted, fontSize: 13))),
+              Expanded(child: Text(l.camExternalInfo, style: TextStyle(color: AppColors.textMuted, fontSize: 13))),
             ]),
           ),
         ]);
@@ -694,13 +694,13 @@ class _PrivacyScreenState extends State<PrivacyScreen> with WidgetsBindingObserv
           GlowCard(
             glow: AppColors.green,
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.lock_rounded, color: AppColors.green),
+              Icon(Icons.lock_rounded, color: AppColors.green),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(l.prLocal, style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text(l.prLocalInfo, style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+                  Text(l.prLocalInfo, style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
                 ]),
               ),
             ]),
@@ -801,14 +801,19 @@ class GeneralSettingsScreen extends StatelessWidget {
           ),
           SectionLabel(l.genTheme),
           GlowCard(
-            child: SegmentedButton<AppThemeVariant>(
-              segments: [
-                ButtonSegment(value: AppThemeVariant.navy, label: Text(l.genThemeNavy)),
-                ButtonSegment(value: AppThemeVariant.black, label: Text(l.genThemeBlack)),
-              ],
-              selected: {s.theme},
-              onSelectionChanged: (v) => app.update(s.copyWith(theme: v.first)),
-            ),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (v, label) in [
+                (AppThemeVariant.system, l.genThemeAuto),
+                (AppThemeVariant.light, l.genThemeLight),
+                (AppThemeVariant.navy, l.genThemeNavy),
+                (AppThemeVariant.black, l.genThemeBlack),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: s.theme == v,
+                  onSelected: (_) => app.update(s.copyWith(theme: v)),
+                ),
+            ]),
           ),
           const SizedBox(height: 10),
           SwitchRow(
@@ -834,7 +839,7 @@ class AboutScreen extends StatelessWidget {
       GlowCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text(AppInfo.name, textDirection: TextDirection.ltr, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-          Text(l.settingsVersion(AppInfo.version), style: const TextStyle(color: AppColors.textMuted)),
+          Text(l.settingsVersion(AppInfo.version), style: TextStyle(color: AppColors.textMuted)),
           const SizedBox(height: 12),
           Text(l.aboutText, style: const TextStyle(height: 1.6)),
         ]),

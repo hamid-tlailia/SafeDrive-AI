@@ -900,4 +900,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get profPrivacyNote =>
       'Your information is never sent to any server. It stays on this device.';
+
+  @override
+  String get genThemeAuto => 'Automatic (follow phone)';
+
+  @override
+  String get genThemeLight => 'Light';
 }

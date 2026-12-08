@@ -58,18 +58,18 @@ class _EarlyWarningScreenState extends State<EarlyWarningScreen> {
       canPop: false,
       child: Scaffold(
         body: Stack(children: [
-          const Positioned.fill(child: RoadScene(laneColor: AppColors.orange, showCar: false, tint: AppColors.orangeDeep)),
+          Positioned.fill(child: RoadScene(laneColor: AppColors.orange, showCar: false, tint: AppColors.orangeDeep)),
           Positioned.fill(child: Container(color: AppColors.bgDeep.withValues(alpha: 0.55))),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 22),
               child: Column(children: [
                 const SizedBox(height: 24),
-                const GlowIcon(Icons.warning_amber_rounded, color: AppColors.orange, size: 100),
+                GlowIcon(Icons.warning_amber_rounded, color: AppColors.orange, size: 100),
                 const SizedBox(height: 8),
                 Text(l.earlyTitle,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.orange)),
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.orange)),
                 const SizedBox(height: 6),
                 Text(l.earlySubtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
                 if (reasons.isNotEmpty)
@@ -77,10 +77,10 @@ class _EarlyWarningScreenState extends State<EarlyWarningScreen> {
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(reasons.map((r) => reasonText(l, r)).join(' • '),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 14, color: AppColors.amber)),
+                        style: TextStyle(fontSize: 14, color: AppColors.amber)),
                   ),
                 const Spacer(),
-                const Pulse(
+                Pulse(
                   min: 0.95,
                   child: NeonRing(
                     size: 210,
@@ -155,10 +155,10 @@ class CriticalAlertScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 22),
                   child: Column(children: [
                     const SizedBox(height: 24),
-                    const Pulse(min: 0.9, period: 700, child: GlowIcon(Icons.warning_amber_rounded, color: AppColors.red, size: 110)),
+                    Pulse(min: 0.9, period: 700, child: GlowIcon(Icons.warning_amber_rounded, color: AppColors.red, size: 110)),
                     const SizedBox(height: 8),
                     Text(l.criticalTitle,
-                        style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, color: AppColors.red)),
+                        style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, color: AppColors.red)),
                     const SizedBox(height: 10),
                     Text(
                       reasons.isEmpty ? l.reasonPerclos : reasonText(l, reasons.first),
@@ -168,7 +168,7 @@ class CriticalAlertScreen extends StatelessWidget {
                     Text(l.criticalStopNow,
                         textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
                     const Spacer(),
-                    const SizedBox(
+                    SizedBox(
                       width: 190,
                       height: 150,
                       child: CornerBrackets(
@@ -195,7 +195,7 @@ class CriticalAlertScreen extends StatelessWidget {
                               textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, height: 1.4)),
                         ),
                         const SizedBox(width: 12),
-                        const Icon(Icons.phone_in_talk_rounded, color: AppColors.red, size: 30),
+                        Icon(Icons.phone_in_talk_rounded, color: AppColors.red, size: 30),
                       ]),
                     const SizedBox(height: 28),
                   ]),

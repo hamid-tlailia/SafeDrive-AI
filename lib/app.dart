@@ -19,28 +19,69 @@ import 'features/settings/presentation/settings_pages.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/trips/presentation/trip_screens.dart';
 
-class SafeDriveApp extends StatelessWidget {
+class SafeDriveApp extends StatefulWidget {
   const SafeDriveApp({super.key});
+
+  @override
+  State<SafeDriveApp> createState() => _SafeDriveAppState();
+}
+
+class _SafeDriveAppState extends State<SafeDriveApp> with WidgetsBindingObserver {
+  Brightness? _applied;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() => setState(() {});
+
+  /// AppColors are read during build, so when the palette flips every element
+  /// is marked dirty (navigation stack and state are kept).
+  void _rebuildAll() {
+    void mark(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(mark);
+    }
+
+    (context as Element).visitChildren(mark);
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = context.scope.app;
     return ListenableBuilder(
       listenable: app,
-      builder: (context, _) => MaterialApp(
-        title: 'SafeDrive AI',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.build(app.settings.theme),
-        locale: Locale(app.settings.locale),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        onGenerateRoute: _route,
-        initialRoute: Routes.home,
-        builder: (context, child) => AlertHost(child: child!),
-      ),
+      builder: (context, _) {
+        final platform = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+        final variant = app.settings.theme.resolve(platform);
+        final b = variant == AppThemeVariant.light ? Brightness.light : Brightness.dark;
+        AppColors.brightness = b;
+        if (_applied != null && _applied != b) WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildAll());
+        _applied = b;
+        return MaterialApp(
+          title: 'SafeDrive AI',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(variant),
+          locale: Locale(app.settings.locale),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          onGenerateRoute: _route,
+          initialRoute: Routes.home,
+          builder: (context, child) => AlertHost(child: child!),
+        );
+      },
     );
   }
 
@@ -180,7 +221,7 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.bgElevated,
           border: Border(top: BorderSide(color: AppColors.borderSoft)),
         ),
@@ -201,7 +242,7 @@ class _BottomNav extends StatelessWidget {
                         Icon(items[i].$1,
                             color: i == index ? AppColors.cyan : AppColors.textMuted,
                             size: 26,
-                            shadows: i == index ? [const Shadow(color: AppColors.cyan, blurRadius: 12)] : null),
+                            shadows: i == index ? [Shadow(color: AppColors.cyan, blurRadius: 12)] : null),
                         const SizedBox(height: 2),
                         Text(items[i].$2,
                             style: TextStyle(

@@ -313,5 +313,7 @@
   "profNotSet": "Not set",
   "profAge": "Age",
   "profSaved": "Saved",
-  "profPrivacyNote": "Your information is never sent to any server. It stays on this device."
+  "profPrivacyNote": "Your information is never sent to any server. It stays on this device.",
+  "genThemeAuto": "Automatic (follow phone)",
+  "genThemeLight": "Light"
 }

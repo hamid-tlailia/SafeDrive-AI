@@ -24,20 +24,20 @@ class SettingsScreen extends StatelessWidget {
             ScreenHeader(
               title: l.settingsTitle,
               showBack: !embedded,
-              trailing: const Icon(Icons.settings_rounded, color: AppColors.cyan, size: 28),
+              trailing: Icon(Icons.settings_rounded, color: AppColors.cyan, size: 28),
             ),
             const SizedBox(height: 6),
             GlowCard(
               glow: AppColors.cyan,
               padding: const EdgeInsets.all(18),
               child: Row(children: [
-                const Icon(Icons.verified_user_outlined, color: AppColors.green, size: 58),
+                Icon(Icons.verified_user_outlined, color: AppColors.green, size: 58),
                 const SizedBox(width: 16),
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text(AppInfo.name,
                       textDirection: TextDirection.ltr,
                       style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-                  Text(l.settingsVersion(AppInfo.version), style: const TextStyle(color: AppColors.textMuted)),
+                  Text(l.settingsVersion(AppInfo.version), style: TextStyle(color: AppColors.textMuted)),
                 ]),
               ]),
             ),
@@ -84,17 +84,19 @@ class SettingsTile extends StatelessWidget {
     this.subtitle,
     this.route,
     this.onTap,
-    this.iconColor = AppColors.cyan,
+    Color? iconColor,
     this.avatar = false,
     this.trailing,
-  });
+  // ignore: prefer_initializing_formals
+  }) : _iconColor = iconColor;
 
   final IconData icon;
   final String title;
   final String? subtitle;
   final String? route;
   final VoidCallback? onTap;
-  final Color iconColor;
+  final Color? _iconColor;
+  Color get iconColor => _iconColor ?? AppColors.cyan;
   final bool avatar;
   final Widget? trailing;
 
@@ -125,10 +127,10 @@ class SettingsTile extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 if (subtitle != null)
-                  Text(subtitle!, style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                  Text(subtitle!, style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
               ]),
             ),
-            trailing ?? const Icon(Icons.chevron_right_rounded, color: AppColors.textFaint),
+            trailing ?? Icon(Icons.chevron_right_rounded, color: AppColors.textFaint),
           ]),
         ),
       );
@@ -166,7 +168,7 @@ class SwitchRow extends StatelessWidget {
           child: SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: subtitle == null ? null : Text(subtitle!, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+            subtitle: subtitle == null ? null : Text(subtitle!, style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
             value: value,
             onChanged: onChanged,
           ),

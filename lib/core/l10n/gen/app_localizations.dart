@@ -1756,6 +1756,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'لا تُرسل معلوماتك إلى أي خادم. تبقى على جهازك فقط.'**
   String get profPrivacyNote;
+
+  /// No description provided for @genThemeAuto.
+  ///
+  /// In ar, this message translates to:
+  /// **'تلقائي (حسب الهاتف)'**
+  String get genThemeAuto;
+
+  /// No description provided for @genThemeLight.
+  ///
+  /// In ar, this message translates to:
+  /// **'فاتح'**
+  String get genThemeLight;
 }
 
 class _AppLocalizationsDelegate

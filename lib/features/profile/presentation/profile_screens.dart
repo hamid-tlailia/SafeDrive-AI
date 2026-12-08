@@ -149,7 +149,7 @@ class OnboardingScreen extends StatelessWidget {
                 textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             Text(l.onbSubtitle,
-                textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textMuted, height: 1.5)),
+                textAlign: TextAlign.center, style: TextStyle(color: AppColors.textMuted, height: 1.5)),
             const SizedBox(height: 20),
             ProfileForm(submitLabel: l.onbStart, onSubmit: app.saveProfile),
           ]),
@@ -176,7 +176,7 @@ class ProfileScreen extends StatelessWidget {
             ScreenHeader(
               title: l.profileTitle,
               showBack: false,
-              trailing: const Icon(Icons.person_rounded, color: AppColors.cyan, size: 28),
+              trailing: Icon(Icons.person_rounded, color: AppColors.cyan, size: 28),
             ),
             const SizedBox(height: 6),
             if (p == null)
@@ -188,7 +188,7 @@ class ProfileScreen extends StatelessWidget {
                     radius: 36,
                     backgroundColor: AppColors.cyan.withValues(alpha: 0.15),
                     child: Text(_initials(p.name),
-                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: AppColors.cyan)),
+                        style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: AppColors.cyan)),
                   ),
                   const SizedBox(height: 10),
                   Text(p.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
@@ -230,8 +230,8 @@ class ProfileScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               TextButton.icon(
-                icon: const Icon(Icons.delete_outline_rounded, color: AppColors.red),
-                label: Text(l.profDelete, style: const TextStyle(color: AppColors.red)),
+                icon: Icon(Icons.delete_outline_rounded, color: AppColors.red),
+                label: Text(l.profDelete, style: TextStyle(color: AppColors.red)),
                 onPressed: () async {
                   final ok = await showDialog<bool>(
                     context: context,
@@ -250,9 +250,9 @@ class ProfileScreen extends StatelessWidget {
             ],
             const SizedBox(height: 8),
             Row(children: [
-              const Icon(Icons.lock_rounded, size: 16, color: AppColors.textFaint),
+              Icon(Icons.lock_rounded, size: 16, color: AppColors.textFaint),
               const SizedBox(width: 6),
-              Expanded(child: Text(l.profPrivacyNote, style: const TextStyle(color: AppColors.textFaint, fontSize: 12))),
+              Expanded(child: Text(l.profPrivacyNote, style: TextStyle(color: AppColors.textFaint, fontSize: 12))),
             ]),
             const SizedBox(height: 90),
           ]);
@@ -279,15 +279,16 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 20, color: AppColors.cyan),
+          Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 20, color: AppColors.cyan)),
           const SizedBox(width: 10),
-          Text(label, style: const TextStyle(color: AppColors.textMuted)),
-          const SizedBox(width: 12),
           Expanded(
-            child: Text(value,
-                textAlign: TextAlign.end,
-                textDirection: ltr ? TextDirection.ltr : null,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
+              const SizedBox(height: 2),
+              Text(value,
+                  textDirection: ltr ? TextDirection.ltr : null,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+            ]),
           ),
         ]),
       );

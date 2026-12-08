@@ -55,7 +55,8 @@ class DashboardScreen extends StatelessWidget {
           } else {
             ring = AppColors.cyan;
             subtitle = switch (cam) {
-              CameraState.running => tracking == TrackingStatus.notStarted ? l.monCalibrating : l.monTrackingUnavailable,
+              CameraState.running =>
+                tracking == TrackingStatus.notStarted ? l.monCalibrating : l.monTrackingUnavailable,
               CameraState.error || CameraState.noCamera || CameraState.permissionDenied => l.monCameraError,
               _ => l.monCameraOff,
             };
@@ -81,7 +82,7 @@ class DashboardScreen extends StatelessWidget {
         return LayoutBuilder(
           builder: (context, c) {
             final heroH = (c.maxHeight * 0.50).clamp(330.0, 470.0);
-            return SingleChildScrollView(
+            final scroll = SingleChildScrollView(
               child: Column(
                 children: [
                   // Header and ring are laid out in sequence (never overlapping);
@@ -120,29 +121,41 @@ class DashboardScreen extends StatelessWidget {
                                       child: IconButton(
                                         tooltip: l.settingsTitle,
                                         onPressed: onOpenSettings,
-                                        icon: const Icon(Icons.settings_rounded, color: AppColors.cyan, size: 30),
+                                        icon: const Icon(Icons.settings_rounded, color: _onHeroAccent, size: 30),
                                       ),
                                     ),
                                     const ShieldLogo(size: 92),
                                     const SizedBox(height: 8),
                                     Text.rich(
-                                      const TextSpan(
+                                      TextSpan(
                                         children: [
                                           TextSpan(text: 'SafeDrive '),
                                           TextSpan(
                                             text: 'AI',
-                                            style: TextStyle(color: AppColors.cyan),
+                                            style: TextStyle(color: _onHeroAccent),
                                           ),
                                         ],
                                       ),
                                       textDirection: TextDirection.ltr,
-                                      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 0.3),
+                                      style: const TextStyle(
+                                        fontSize: 30,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.3,
+                                        color: _onHero,
+                                        shadows: _heroShadow,
+                                      ),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
                                       l.tagline,
                                       textAlign: TextAlign.center,
-                                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.35),
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.35,
+                                        color: _onHero,
+                                        shadows: _heroShadow,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -164,7 +177,11 @@ class DashboardScreen extends StatelessWidget {
                                           child: Column(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Icon(Icons.directions_car_rounded, size: 50, color: Colors.white.withValues(alpha: 0.95)),
+                                              Icon(
+                                                Icons.directions_car_rounded,
+                                                size: 50,
+                                                color: Colors.white.withValues(alpha: 0.95),
+                                              ),
                                               const SizedBox(height: 4),
                                               Text(
                                                 title,
@@ -177,7 +194,11 @@ class DashboardScreen extends StatelessWidget {
                                                   subtitle,
                                                   textAlign: TextAlign.center,
                                                   maxLines: 2,
-                                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ring),
+                                                  style: TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: ring,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -198,9 +219,12 @@ class DashboardScreen extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
                     child: Column(
                       children: [
-                        if (s.device.isHot) _Banner(text: l.thermalWarning, color: AppColors.orange, icon: Icons.thermostat_rounded),
-                        if (s.device.isLowBattery) _Banner(text: l.batteryLow, color: AppColors.orange, icon: Icons.battery_alert_rounded),
-                        if (active && !gps) _Banner(text: l.gpsUnavailable, color: AppColors.amber, icon: Icons.location_off_rounded),
+                        if (s.device.isHot)
+                          _Banner(text: l.thermalWarning, color: AppColors.orange, icon: Icons.thermostat_rounded),
+                        if (s.device.isLowBattery)
+                          _Banner(text: l.batteryLow, color: AppColors.orange, icon: Icons.battery_alert_rounded),
+                        if (active && !gps)
+                          _Banner(text: l.gpsUnavailable, color: AppColors.amber, icon: Icons.location_off_rounded),
                         Row(
                           children: [
                             Expanded(
@@ -235,35 +259,46 @@ class DashboardScreen extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 16),
-                        if (active)
-                          GlowButton(
-                            label: l.stopMonitoring,
-                            color: AppColors.red,
-                            filled: false,
-                            icon: Icons.stop_rounded,
-                            onPressed: () => s.stopSession(),
-                          )
-                        else
-                          GlowButton(
-                            label: l.startMonitoring,
-                            color: AppColors.cyan,
-                            colorEnd: AppColors.blue,
-                            icon: Icons.play_arrow_rounded,
-                            textColor: AppColors.bgDeep,
-                            onPressed: () => _start(context),
-                          ),
-                        const SizedBox(height: 10),
-                        Text(
-                          s.settings.autoDetectDriving ? l.autoDetectOn : l.autoDetectOff,
-                          style: const TextStyle(color: AppColors.textFaint, fontSize: 13),
-                        ),
                         const SizedBox(height: 12),
                       ],
                     ),
                   ),
                 ],
               ),
+            );
+            return Column(
+              children: [
+                Expanded(child: scroll),
+                PinnedActionBar(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (active)
+                        GlowButton(
+                          label: l.stopMonitoring,
+                          color: AppColors.red,
+                          filled: false,
+                          icon: Icons.stop_rounded,
+                          onPressed: () => s.stopSession(),
+                        )
+                      else
+                        GlowButton(
+                          label: l.startMonitoring,
+                          color: AppColors.cyan,
+                          colorEnd: AppColors.blue,
+                          icon: Icons.play_arrow_rounded,
+                          textColor: AppColors.bgDeep,
+                          onPressed: () => _start(context),
+                        ),
+                      const SizedBox(height: 6),
+                      Text(
+                        s.settings.autoDetectDriving ? l.autoDetectOn : l.autoDetectOff,
+                        style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             );
           },
         );
@@ -336,3 +371,9 @@ class _Banner extends StatelessWidget {
     ),
   );
 }
+
+// The hero illustration is a night scene in both themes, so text drawn on it
+// keeps the dark-theme colours for contrast.
+const _onHero = Color(0xFFF4F8FF);
+const _onHeroAccent = Color(0xFF22E4F2);
+const _heroShadow = [Shadow(color: Color(0xCC040A18), blurRadius: 10)];

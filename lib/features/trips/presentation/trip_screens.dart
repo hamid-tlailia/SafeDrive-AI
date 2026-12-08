@@ -92,7 +92,7 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
         if (_day != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: Text(Fmt(locale).fullDate(_day!), style: const TextStyle(color: AppColors.cyan)),
+            child: Text(Fmt(locale).fullDate(_day!), style: TextStyle(color: AppColors.cyan)),
           ),
         Expanded(
           child: FutureBuilder<List<Trip>>(
@@ -103,9 +103,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
               if (list.isEmpty) {
                 return Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.route_rounded, size: 56, color: AppColors.textFaint),
+                    Icon(Icons.route_rounded, size: 56, color: AppColors.textFaint),
                     const SizedBox(height: 8),
-                    Text(l.tripsEmpty, style: const TextStyle(color: AppColors.textMuted)),
+                    Text(l.tripsEmpty, style: TextStyle(color: AppColors.textMuted)),
                   ]),
                 );
               }
@@ -142,13 +142,13 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                               t.inProgress
                                   ? l.tripInProgress
                                   : '${l.tripKm((t.distanceM / 1000).toStringAsFixed(1))} • ${formatDuration(l, t.duration)}',
-                              style: const TextStyle(color: AppColors.textMuted),
+                              style: TextStyle(color: AppColors.textMuted),
                             ),
                           ]),
                         ),
-                        if (t.criticalWarnings > 0) const Icon(Icons.warning_rounded, color: AppColors.red, size: 20),
-                        if (t.earlyWarnings > 0) const Icon(Icons.warning_amber_rounded, color: AppColors.orange, size: 20),
-                        const Icon(Icons.chevron_right_rounded, color: AppColors.textFaint),
+                        if (t.criticalWarnings > 0) Icon(Icons.warning_rounded, color: AppColors.red, size: 20),
+                        if (t.earlyWarnings > 0) Icon(Icons.warning_amber_rounded, color: AppColors.orange, size: 20),
+                        Icon(Icons.chevron_right_rounded, color: AppColors.textFaint),
                       ]),
                     );
                   },
@@ -204,7 +204,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l.cancel)),
           TextButton(
               onPressed: () => Navigator.pop(c, true),
-              child: Text(l.delete, style: const TextStyle(color: AppColors.red))),
+              child: Text(l.delete, style: TextStyle(color: AppColors.red))),
         ],
       ),
     );
@@ -250,7 +250,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                   title: l.tripTitle,
                   trailing: IconButton(
                     tooltip: l.tripDelete,
-                    icon: const Icon(Icons.delete_outline_rounded, color: AppColors.textMuted),
+                    icon: Icon(Icons.delete_outline_rounded, color: AppColors.textMuted),
                     onPressed: _delete,
                   ),
                 ),
@@ -260,7 +260,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                     Text(f.fullDate(t.start), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                     Text(
                       '${f.time(t.start)} – ${t.end == null ? l.tripInProgress : f.time(t.end!)}',
-                      style: const TextStyle(fontSize: 16, color: AppColors.textMuted),
+                      style: TextStyle(fontSize: 16, color: AppColors.textMuted),
                     ),
                   ]),
                 ),
@@ -371,7 +371,7 @@ class _Metric extends StatelessWidget {
         child: Column(children: [
           Icon(icon, color: Colors.white, size: 30),
           const SizedBox(height: 4),
-          Text(label, style: const TextStyle(fontSize: 15, color: AppColors.textMuted)),
+          Text(label, style: TextStyle(fontSize: 15, color: AppColors.textMuted)),
           FittedBox(child: Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
         ]),
       );
@@ -387,7 +387,7 @@ class _Legend extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 9, height: 9, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
           const SizedBox(width: 5),
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          Text(label, style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
         ]),
       );
 }
@@ -401,7 +401,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(children: [
-          Expanded(child: Text(label, style: const TextStyle(color: AppColors.textMuted))),
+          Expanded(child: Text(label, style: TextStyle(color: AppColors.textMuted))),
           Text(value, style: TextStyle(fontWeight: FontWeight.w700, color: color ?? AppColors.text)),
         ]),
       );
@@ -419,7 +419,7 @@ class _RouteMap extends StatelessWidget {
     if (route.length < 2) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-        child: Text(l.tripNoRoute, style: const TextStyle(color: AppColors.textMuted)),
+        child: Text(l.tripNoRoute, style: TextStyle(color: AppColors.textMuted)),
       );
     }
     final pts = route.map((r) => LatLng(r.lat, r.lon)).toList();
@@ -454,8 +454,8 @@ class _RouteMap extends StatelessWidget {
               Polyline(points: pts, strokeWidth: 4, color: AppColors.cyan),
             ]),
             MarkerLayer(markers: [
-              Marker(point: pts.first, width: 16, height: 16, child: const _Dot(color: AppColors.green)),
-              Marker(point: pts.last, width: 16, height: 16, child: const _Dot(color: AppColors.blue)),
+              Marker(point: pts.first, width: 16, height: 16, child: _Dot(color: AppColors.green)),
+              Marker(point: pts.last, width: 16, height: 16, child: _Dot(color: AppColors.blue)),
               ...markers,
             ]),
           ],

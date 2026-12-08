@@ -24,7 +24,7 @@ environment. Use `docs/TESTING.md §2` before relying on any feature.
 | Blinks, closures, PERCLOS, yawns, nods, head-down, quality | Implemented (logic) | `attention_tracker_test.dart` (9) |
 | ML Kit camera pipeline | Partial | Compiles; frame conversion and ML Kit not exercised without a device camera |
 | "Tracking unavailable" instead of fake values | Implemented | tracker + engine tests; Monitoring screen shows the unavailable state |
-| Drowsiness engine (early/critical, persistence, cooldown, escalation) | Implemented | `drowsiness_engine_test.dart` (11) |
+| Drowsiness engine (evidence-based early, motion-gated critical, persistence, cooldown, escalation) | Implemented (v1.2.0 policy) | `drowsiness_engine_test.dart`, `eye_closure_scenarios_test.dart`, `motion_context_test.dart`; v1.1.0 alert seen + heard on S25 Ultra, v1.2.0 not device-tested |
 | Alert overlays above any screen + native alarm tones | Implemented (UI) / Partial (audio) | `alert_flow_test.dart`; AudioTrack code compiles, not heard on a device |
 | Crash candidate detection + confirmation countdown | Implemented (logic) | `crash_detector_test.dart` (5), `alert_flow_test.dart` |
 | SOS workflow + truthful per-contact status | Implemented (logic) | `emergency_workflow_test.dart` (8), widget tests |
@@ -34,6 +34,10 @@ environment. Use `docs/TESTING.md §2` before relying on any feature.
 | Encrypted emergency contacts (max 5, validation) | Implemented | Validation unit tests; secure storage not run on a device |
 | Trip history, details, analytics, route, delete, retention | Implemented | `trip_repository_test.dart` (5), screenshot tests |
 | Settings + privacy controls | Implemented | `settings_test.dart` (4), screenshots |
+| Driver profile + first-launch onboarding (encrypted, opt-in SOS sharing) | Implemented | `driver_profile_test.dart` (5), `profile_flow_test.dart` (2); not device-tested |
+| Pick emergency contact from the phone (no contacts permission) | Implemented | number cleaning test; picker not device-tested |
+| Light theme + automatic (follow phone) | Implemented | `theme_mode_test.dart` (3), light/dark screenshots; not device-tested |
+| Pinned start/stop controls | Implemented | screenshots; not device-tested |
 | Thermal / low-battery warning | Partial | Native code compiles; not verified on a device |
 | Release APK build | Implemented | `flutter build apk --release`: 87.8 MB universal APK |
 | iOS build | Not verified | No macOS host; Swift code written but never compiled |

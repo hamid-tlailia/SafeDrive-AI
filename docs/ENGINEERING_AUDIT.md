@@ -1,8 +1,10 @@
-# SafeDrive AI: Engineering Audit & Validation Report (v1.1.0)
+# SafeDrive AI: Engineering Audit & Validation Report (v1.2.0)
 
-Status: **device round 1 partially received.** The camera → ML Kit → tracker stages PASS on the
-Galaxy S25 Ultra. Alert delivery is still unconfirmed (the shared report was truncated). Nothing in this report is device-verified
-yet. The diagnostic APK in this release exists to collect that evidence.
+Status (v1.2.0): **device round 1 received.** On the Galaxy S25 Ultra the camera → ML Kit → tracker
+stages PASS, and the user confirmed that the alert screen appeared and the alarm was heard. The user
+also reported a UX defect (orange → red within a second for one 3 s closure); v1.2.0 replaces that
+policy (§11). The v1.2.0 policy, profile, contact picker, floating controls and light theme are
+**not yet tested on the device**.
 
 ## 1. Reported problem
 
@@ -101,10 +103,10 @@ must be measured on the device.
 |---|---|---|---|
 | Camera → ML Kit frame pipeline | conversion unit tests | report R1: 419 processed, 410 with a face, 0 errors, 10.5 fps | **PASS** |
 | Face / eye measurement | unit scenarios | R1: prob L/R 0.99/1.00, EAR 0.32, quality 1.00 | **PASS** (eyes open, good light) |
-| Prolonged eye-closure alert (critical acceptance criterion) | 16 scenarios + E2E widget test | R1: one closure ≥1 s measured (`long=1`); engine/delivery lines truncated | **NOT YET CONFIRMED** |
+| Prolonged eye-closure alert (critical acceptance criterion) | 16 scenarios + E2E widget test | R1 (v1.1.0): user saw the alert screen and heard the sound | **PASS** on v1.1.0; v1.2.0 policy NOT TESTED |
 | Blink / PERCLOS / yawn / nod / head pose | unit scenarios | not yet | NOT TESTED |
-| Alarm audible on the ALARM stream | report parsing tested | not yet | NOT TESTED |
-| Alert overlay delivery | widget test | not yet | NOT TESTED |
+| Alarm audible on the ALARM stream | report parsing tested | R1: user heard it | **PASS** (user report) |
+| Alert overlay delivery | widget test | R1: user saw it | **PASS** (user report) |
 | Driving detection (auto) | 8 unit tests | not yet | NOT TESTED |
 | Manual start/stop | unit + widget | not yet | NOT TESTED |
 | Crash detection + confirmation | 5 unit + widget | not testable safely | NOT TESTED (stationary drop test only) |
@@ -141,13 +143,10 @@ must be measured on the device.
 4. The trip DB is unencrypted (see §6).
 5. iOS has never been built.
 
-## 8. Deferred user requests (after the critical issue passes on the device)
+## 8. Deferred user requests
 
-Per the instruction "do not begin unrelated feature development before resolving critical issues", these are queued, not started:
-- Light theme with an automatic system mode.
-- Floating start/stop controls.
-- Replace the bottom-bar Settings tab with a Profile tab (basic info at first launch, editable).
-- Add emergency contacts from the phone's contacts (system picker, no READ_CONTACTS permission needed) as well as manually.
+Started in v1.2.0 once alert delivery was confirmed on the device; see §11. All four are implemented
+and tested automatically, but NOT yet tested on the device.
 
 ## 9. Files changed in this round
 
@@ -201,3 +200,81 @@ Conclusions:
 - The only behavioural change in the ML Kit call path between 1.0.0 (FPS 0) and 1.1.0 (0 errors) is the R8 keep rules. R8 full-mode shrinking of ML Kit is therefore the most probable 1.0.0 root cause. This is an inference by elimination; the 1.0.0 mapping was overwritten, so it is not proven directly.
 - Measured blink rate is low (1–5/min, against a typical 10–20). A ~100–150 ms blink spans only 1–2 analysed frames at ~10 fps, so some blinks are likely missed. This affects blink and PERCLOS statistics, not the ≥1 s closure alerts. Re-check with test D5 (count your own blinks for 60 s). No threshold change without that evidence.
 - Pending: the engine, delivery and log sections of the report; whether the alert was seen, heard and felt.
+
+User follow-up (same round): "the alert screen appeared and I heard the sound, but it went from
+orange straight to red". Alert delivery and audibility: **PASS** (user report, v1.1.0 diagnostic APK).
+
+### Defect found in the share sheet
+
+The shared report stopped at exactly 500 characters. Cause: `shareText` truncated its input to 500
+characters (`NativeBridge.kt`, `AppDelegate.swift`). The cap is now 100 000 characters; the text is still
+shared only through the system share sheet, at the user's request.
+
+## 11. v1.2.0 changes
+
+### 11.1 Drowsiness policy (user report: orange → red in about 1 s)
+
+**Root cause (design, not a bug):** v1.1.0 raised *early* when one closure reached 1 s and *critical*
+at 2 s. Any single closure longer than 2 s therefore showed orange, then red a second later. A single
+deliberate closure (resting the eyes while parked) also triggered alerts.
+
+**New policy** (`drowsiness_engine.dart`, `attention_tracker.dart`, `motion_context.dart`):
+
+| Level | Triggers |
+|---|---|
+| none | one closure ≥ 1 s on its own (recorded as evidence, no alert) |
+| early (orange) | accumulated evidence: ≥ 2 long closures (≥ 1 s) within 5 min (3 on low sensitivity), PERCLOS ≥ 15 % sustained, ≥ 3 yawns, ≥ 2 nods, distraction while moving |
+| critical (red) | closure ≥ 2 s or head down **while moving or when motion is unknown**; or PERCLOS ≥ 30 %, ≥ 3 nods, or 3 combined early signals in any context |
+
+- A dangerous closure while moving now goes **straight to red**. There is no orange step a second before.
+- Thresholds were **not loosened**. The 2 s critical closure and the PERCLOS, yawn and nod values are unchanged. The only removal is the single-closure early warning; it is replaced by the repeated-closure rule.
+- **Motion gating (fail-safe):** GPS speed ≥ 2.8 m/s held 8 s means moving. ≤ 1.5 m/s for ≥ 8 s with accuracy ≤ 2 m/s means stationary. Anything else, including a stale fix older than 10 s, means **unknown, which is treated like moving**. Only a *confirmed* stop suppresses the red alarm for closures, head-down and distraction. Those closures still count toward the orange fatigue warning.
+- **Trade-off:** if GPS wrongly reported "stationary" while driving, a single long closure would not sound red. This is mitigated by the accuracy gate, 8 s persistence and the stale-fix fallback. PERCLOS and nod criticals are never suppressed by motion. For parked testing, the diagnostic build has a "treat vehicle as moving" switch; production builds compile it out.
+- Tests: `drowsiness_engine_test.dart` (5 new policy tests), `eye_closure_scenarios_test.dart` (single closure, two within 5 min, 6 min apart, 2–3 s moving, unknown, stationary), `motion_context_test.dart` (6).
+
+### 11.2 User requests implemented
+
+| Request | Implementation | Automated test | Device |
+|---|---|---|---|
+| Light theme, automatic switching | `AppThemeVariant.system/light`, palette switches with phone brightness, rebuild without losing navigation. Default = automatic (new key `theme2`; old stored theme ignored once) | `theme_mode_test.dart` (3), screenshots in light + dark, ar + en, 130 % text | NOT TESTED |
+| Floating start/stop | `PinnedActionBar` on Dashboard and Monitoring: the button stays above the bottom bar while content scrolls | screenshots | NOT TESTED |
+| Footer Settings → Profile; info at first launch, editable | `OnboardingScreen` (shown only when the profile store was read and is empty), `ProfileScreen` (view, edit, opt-in SOS sharing, delete with confirmation); top-right gear opens Settings | `driver_profile_test.dart` (5), `profile_flow_test.dart` (2) | NOT TESTED |
+| Add contacts from the phone | System contact picker (`ACTION_PICK` on phone numbers; `CNContactPickerViewController` on iOS); **no READ_CONTACTS permission** (verified in the APK manifest); picked numbers are cleaned, then pass the same validation as manual entry | `emergency_workflow_test.dart` (+1) | NOT TESTED |
+
+### 11.3 Security review (v1.2.0)
+
+- **Profile data** (name, birth year, blood type, vehicle, medical notes) is personal and health-related:
+  - stored only in `flutter_secure_storage` (Keystore/Keychain), never in SharedPreferences, logs or the trip DB;
+  - validated on input and again on load (length limits, control characters rejected, blood type from a fixed list, plausible birth year); a tampered store is dropped field by field;
+  - included in emergency SMS **only** if the user enables "include in emergency messages" (default off);
+  - can be deleted from the Profile tab.
+- **Contact picker:** the app receives only the one contact the user selects, through the system UI. No contacts permission and no bulk access. Name is capped at 60 characters and number at 32, then cleaned and validated.
+- **Share cap:** raised to 100 000 characters. Still user-initiated via the share sheet; the diagnostics report contains no personal data (no profile, no contacts).
+- **Diagnostics:** compiled out of production; verified on the 1.2.0 production APK (0 diagnostic strings, against 3 in the diagnostic APK).
+- **Dependencies:** none added.
+
+### 11.4 Remaining risks (v1.2.0)
+
+1. The new policy, light theme, profile and picker are untested on the device.
+2. The motion gate depends on GPS quality. Under a bridge or in a tunnel it becomes "unknown", which fails safe to red.
+3. Blink rate is still possibly under-counted at about 10 fps (awaiting test D5).
+4. The trip DB is still unencrypted (SQLCipher plan in §6).
+5. iOS has not been compiled (the Swift picker code is unverified).
+
+### 11.5 Files (v1.2.0)
+
+New:
+- `lib/features/drowsiness/domain/motion_context.dart`
+- `lib/features/profile/domain/driver_profile.dart`
+- `lib/features/profile/data/profile_repository.dart`
+- `lib/features/profile/presentation/profile_screens.dart`
+- Tests: `test/unit/motion_context_test.dart`, `test/unit/driver_profile_test.dart`, `test/unit/theme_mode_test.dart`, `test/widget/profile_flow_test.dart`
+
+Modified:
+- Drowsiness: `drowsiness_config.dart`, `drowsiness_engine.dart`, `attention_tracker.dart`, `alert_screens.dart`, `session_controller.dart`, `monitoring_screen.dart`, `diagnostics_screen.dart`
+- Contacts: `NativeBridge.kt`, `MainActivity.kt`, `AndroidManifest.xml`, `AppDelegate.swift`, `native_bridge.dart`, `emergency_models.dart`, `settings_pages.dart`
+- Profile: `app_controller.dart`, `emergency_workflow.dart`, `app.dart`
+- Theme: `app_theme.dart`, `app_settings.dart`, and the widgets that used compile-time colours (const removed only)
+- Floating controls: `glow_widgets.dart`, `dashboard_screen.dart`, `monitoring_screen.dart`
+- l10n ARB files, `pubspec.yaml`, `app_info.dart` (1.2.0+3), docs
+

@@ -13,12 +13,13 @@ Arabic-first (RTL) with English localisation. Initially intended for personal us
 |---|---|
 | Driving detection | Fuses Google activity recognition (IN_VEHICLE), GPS speed (accuracy-filtered) and vibration. Persistence + hysteresis, so a single reading never starts or ends a trip. Manual start/stop fallback. |
 | Driver monitoring | Front camera + **Google ML Kit Face Detection on-device**: Eye Aspect Ratio (contours) + eye-open probability, blinks, closure duration, PERCLOS (60 s), yawns (mouth aspect ratio), head nods / head-down, looking away, tracking quality. Explicit "tracking unavailable" state. |
-| Drowsiness engine | Three levels (normal / early / critical) with persistence, cooldown, escalation, and a combined-signal rule. Configurable sensitivity. |
+| Drowsiness engine | Three levels. **Orange needs accumulated evidence** (repeated long closures within 5 min, PERCLOS, yawns, nods); a single closure never alarms. **Red** for a ≥2 s closure/head-down while moving, or when motion is unknown (fail-safe), plus severe PERCLOS/nods in any context. GPS motion context. Configurable sensitivity. |
 | Alerts | Native generated tones on the **alarm** stream + vibration (Kotlin `AudioTrack`, Swift `AVAudioPlayer`). No audio assets. |
 | Crash detection | Multi-stage: impact spike → drop (free-fall) rejection → speed-before / speed-after → rotation and post-impact stillness → confidence score. Only produces a *candidate* for the user to confirm. |
 | Emergency (SOS) | Encrypted emergency contacts (max 5, priority order), configurable countdown, message template + Google Maps link + accuracy + timestamp. Android: real SMS via `SmsManager` with per-part "sent" result; automatic call to the primary personal contact. The emergency number (default 999) is always opened in the dialer for your confirmation. |
 | Trips | SQLite history: distance, duration, avg/max speed, attention timeline (gaps are not interpolated), warnings, crash candidates, emergencies, optional route; date filter, delete, retention. |
-| Settings | Contacts, emergency, alerts, camera, privacy (route storage, map tiles, retention, delete data, permissions), language (ar/en), theme. |
+| Profile | Basic driver info entered at first launch, editable in the Profile tab, stored encrypted; added to emergency messages only if you opt in. |
+| Settings | Contacts (typed or picked from the phone's contacts, no contacts permission), emergency, alerts, camera, privacy (route storage, map tiles, retention, delete data, permissions), language (ar/en), theme (automatic / light / navy / black). |
 
 ## Architecture
 
@@ -102,13 +103,14 @@ stop the monitoring service.
 
 - Face analysis runs on-device (ML Kit bundled model). No frames are stored or uploaded.
 - No analytics, no crash reporting, no backend. The only network use is optional OpenStreetMap tiles (can be disabled).
-- Emergency contacts are stored with Android Keystore / iOS Keychain (`flutter_secure_storage`).
+- Emergency contacts and the driver profile are stored with Android Keystore / iOS Keychain (`flutter_secure_storage`).
 - Trips are stored locally; retention and deletion controls are in Settings → Privacy. `android:allowBackup="false"`.
 
 ## Validation status
 
-**Not yet validated on a physical device.** v1.1.0 fixes the root causes found in the
-v1.0.0 eye-closure failure (see `docs/ENGINEERING_AUDIT.md`). The diagnostic round in
-`docs/TESTING.md §2` must pass on the Galaxy S25 Ultra before detection can be called working.
+**Partially validated on a Galaxy S25 Ultra.** With v1.1.0 the camera/ML Kit pipeline passed, and
+the user confirmed the eye-closure alert screen and alarm sound. v1.2.0 changes the alert policy and
+adds the profile, contact picker, floating controls and light theme; these are **not yet tested on the
+device**. See `docs/TESTING.md §2b` and `docs/ENGINEERING_AUDIT.md §11`.
 
 See `docs/TESTING.md` for the device test plan and `docs/FEATURE_REPORT.md` for implementation status.

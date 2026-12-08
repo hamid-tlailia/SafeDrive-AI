@@ -34,7 +34,7 @@ flutter test test/screenshots --tags screenshots --dart-define=W=412 --dart-defi
 ## 2. Diagnostic round (do this first)
 
 Build: `flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=SAFEDRIVE_DIAGNOSTICS=true`
-(file: `SafeDrive-AI-1.1.0-DIAGNOSTIC-arm64.apk`). It installs over 1.0.0 and keeps your data.
+(file: `SafeDrive-AI-1.2.0-DIAGNOSTIC-arm64.apk`). It installs over earlier versions and keeps your data.
 
 **Parked, engine off, or at home. Phone on a mount or propped up at arm's length, in portrait.**
 
@@ -53,6 +53,24 @@ How to read section 2 of the report:
 - `processed` grows but `faces in last frame` = 0 while your face is visible: watch `rotation used`; the app tries other rotations every 2 s.
 - Face found but no alert with eyes closed: compare `eye-open prob L/R` (should drop below ~0.3) and `openness` (should drop below 0.35).
 
+## 2b. Round 2 (v1.2.0): what to test next
+
+Use the diagnostic APK, **parked**. The red alarm for a closure now needs "moving" or "unknown" motion.
+Parked with good GPS, the app knows you are stopped. To test the red alarm safely, use the switch
+**Diagnostics → "Test: treat vehicle as moving"** (it exists only in the diagnostic build).
+
+| # | Action | Expected |
+|---|---|---|
+| R1 | Monitoring, normal blinking for 60 s; count your own blinks | No alert; send the blink count and the `bpm` value from the report (D5) |
+| R2 | Close your eyes once for 2–3 s (switch OFF, parked outdoors with GPS) | **No alert**; diagnostics "long closures (5 min)" = 1; "vehicle motion" = stationary |
+| R3 | Within 5 min, close your eyes again for ~1.5 s | **Orange** "repeated eye closure" |
+| R4 | Switch ON, close your eyes for 3 s | **Red directly**, siren + vibration; no orange a second before |
+| R5 | Indoors without GPS (motion = unknown), switch OFF, close your eyes for 3 s | Red (fail-safe) |
+| R6 | First launch after install, or after deleting the profile | Welcome screen; name required; profile then shown in the Profile tab |
+| R7 | Contacts → Add → "Choose from phone contacts" | System picker; name and number filled in; saved after validation |
+| R8 | Phone in light mode, then dark mode (Settings → Display) | App follows automatically; Settings → General → Theme lets you force a theme |
+| R9 | Scroll the dashboard and monitoring screens | Start/stop button stays visible above the bottom bar |
+
 ## 3. Device test checklist (Samsung Galaxy S25 Ultra or similar)
 
 > **All tests below are stationary.** Never close your eyes, simulate drowsiness, or
@@ -70,8 +88,9 @@ friend receives test SMS messages.
 ### Camera / monitoring (stationary, phone on mount)
 - [ ] Face detected within ~3 s; tracking quality shown; overlay follows the face.
 - [ ] Normal blinking: no warning; blink rate plausible (10–25/min).
-- [ ] Hold eyes closed ~1.5 s repeatedly (parked) → early warning screen + chime.
-- [ ] Hold eyes closed > 2 s (parked) → critical screen + siren + vibration.
+- [ ] One eye closure of 1–3 s while parked (confirmed stationary) → **no alert** (v1.2.0 policy).
+- [ ] Two closures of ~1.5 s within 5 min (parked) → early (orange) "repeated eye closure".
+- [ ] Diagnostic build, switch "treat vehicle as moving" ON, eyes closed > 2 s → **red directly** (no orange first) + siren + vibration.
 - [ ] Yawn 3× within a few minutes → early warning reason "yawning".
 - [ ] Look down at your lap > 3 s → head-down reason.
 - [ ] Cover the camera → "tracking unavailable"; no drowsiness score.

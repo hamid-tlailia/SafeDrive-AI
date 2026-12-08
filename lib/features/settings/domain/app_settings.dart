@@ -7,7 +7,7 @@ enum CameraLens { front, back }
 class AppSettings {
   const AppSettings({
     this.locale = 'ar',
-    this.theme = AppThemeVariant.navy,
+    this.theme = AppThemeVariant.system,
     this.autoDetectDriving = true,
     this.autoStartMonitoring = true,
     this.keepScreenOn = true,
@@ -104,7 +104,7 @@ class AppSettings {
 
   Map<String, Object> toMap() => {
         'locale': locale,
-        'theme': theme.name,
+        'theme2': theme.name,
         'autoDetectDriving': autoDetectDriving,
         'autoStartMonitoring': autoStartMonitoring,
         'keepScreenOn': keepScreenOn,
@@ -148,7 +148,9 @@ class AppSettings {
     final loc = pick<String>('locale', d.locale);
     return AppSettings(
       locale: (loc == 'ar' || loc == 'en') ? loc : d.locale,
-      theme: en(AppThemeVariant.values, 'theme', d.theme),
+      // 'theme2' (v1.2): automatic by default; the old 'theme' key is ignored so
+      // existing installs switch to following the phone.
+      theme: en(AppThemeVariant.values, 'theme2', d.theme),
       autoDetectDriving: pick('autoDetectDriving', d.autoDetectDriving),
       autoStartMonitoring: pick('autoStartMonitoring', d.autoStartMonitoring),
       keepScreenOn: pick('keepScreenOn', d.keepScreenOn),
