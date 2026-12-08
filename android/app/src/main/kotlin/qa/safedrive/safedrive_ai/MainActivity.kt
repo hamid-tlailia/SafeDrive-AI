@@ -1,5 +1,45 @@
 package qa.safedrive.safedrive_ai
 
+import android.content.Intent
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private var bridge: NativeBridge? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        bridge = NativeBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        // Only accept our own explicit action; ignore any other extras.
+        if (intent?.getStringExtra(EXTRA_ACTION) == ACTION_START_MONITORING) {
+            val token = intent.getStringExtra(EXTRA_TOKEN)
+            if (ActivityRecognitionReceiver.consumeLaunchToken(this, token)) {
+                NativeBridge.pendingLaunchAction = ACTION_START_MONITORING
+            }
+            intent.removeExtra(EXTRA_ACTION)
+            intent.removeExtra(EXTRA_TOKEN)
+        }
+    }
+
+    override fun onDestroy() {
+        bridge?.dispose()
+        bridge = null
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_ACTION = "qa.safedrive.action"
+        const val ACTION_START_MONITORING = "start_monitoring"
+        const val EXTRA_TOKEN = "qa.safedrive.token"
+    }
+}

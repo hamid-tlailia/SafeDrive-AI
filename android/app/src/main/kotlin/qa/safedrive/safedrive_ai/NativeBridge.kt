@@ -1,0 +1,200 @@
+package qa.safedrive.safedrive_ai
+
+import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
+import android.telephony.PhoneNumberUtils
+import android.telephony.TelephonyManager
+import android.view.WindowManager
+import androidx.core.content.ContextCompat
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * Platform channel for SafeDrive AI. Every method reports the real outcome:
+ * "success" only when Android confirms it, otherwise "failed:<reason>" or
+ * "unavailable". Sensitive values (phone numbers, message text) are never logged.
+ */
+class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
+    MethodChannel.MethodCallHandler {
+
+    private val ctx: Context = activity.applicationContext
+    private val channel = MethodChannel(messenger, "qa.safedrive/native")
+    private val activityChannel = EventChannel(messenger, "qa.safedrive/activity")
+    private val alarm = AlarmPlayer(ctx)
+    private val sms = SmsSender(ctx)
+
+    init {
+        channel.setMethodCallHandler(this)
+        activityChannel.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                ActivityRecognitionReceiver.sink = events
+            }
+
+            override fun onCancel(arguments: Any?) {
+                ActivityRecognitionReceiver.sink = null
+            }
+        })
+    }
+
+    fun dispose() {
+        channel.setMethodCallHandler(null)
+        activityChannel.setStreamHandler(null)
+        ActivityRecognitionReceiver.sink = null
+        alarm.stop()
+    }
+
+    private fun granted(p: String) =
+        ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasTelephony(): Boolean =
+        ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            when (call.method) {
+                "capabilities" -> result.success(
+                    mapOf(
+                        "hasTelephony" to hasTelephony(),
+                        "canSendSms" to (hasTelephony() && granted(Manifest.permission.SEND_SMS)),
+                        "canCall" to (hasTelephony() && granted(Manifest.permission.CALL_PHONE)),
+                    )
+                )
+
+                "sendSms" -> {
+                    val phone = call.argument<String>("phone")
+                    val message = call.argument<String>("message")
+                    if (phone.isNullOrBlank() || message.isNullOrBlank() || !isValidNumber(phone)) {
+                        result.success("failed:invalid_args"); return
+                    }
+                    if (!hasTelephony() || !granted(Manifest.permission.SEND_SMS)) {
+                        result.success("unavailable"); return
+                    }
+                    sms.send(phone, message) { status -> activity.runOnUiThread { result.success(status) } }
+                }
+
+                "placeCall" -> {
+                    val phone = call.argument<String>("phone")
+                    if (phone.isNullOrBlank() || !isValidNumber(phone)) {
+                        result.success("failed:invalid_args"); return
+                    }
+                    result.success(placeCall(phone))
+                }
+
+                "startAlarm" -> {
+                    alarm.start(
+                        critical = call.argument<Boolean>("critical") ?: false,
+                        volume = (call.argument<Double>("volume") ?: 0.9).toFloat(),
+                        stage = call.argument<Int>("stage") ?: 0,
+                        vibrate = call.argument<Boolean>("vibrate") ?: true,
+                        sound = call.argument<Boolean>("sound") ?: true,
+                    )
+                    result.success(null)
+                }
+
+                "stopAlarm" -> { alarm.stop(); result.success(null) }
+
+                "startForegroundService" -> {
+                    val camera = call.argument<Boolean>("camera") ?: false
+                    result.success(MonitoringService.start(ctx, camera))
+                }
+
+                "stopForegroundService" -> { MonitoringService.stop(ctx); result.success(null) }
+
+                "setKeepScreenOn" -> {
+                    val on = call.argument<Boolean>("on") ?: false
+                    activity.runOnUiThread {
+                        if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                    result.success(null)
+                }
+
+                "deviceStatus" -> result.success(deviceStatus())
+
+                "setActivityRecognition" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    result.success(ActivityRecognitionReceiver.setEnabled(ctx, enabled))
+                }
+
+                "setSessionActive" -> {
+                    ActivityRecognitionReceiver.setSessionActive(ctx, call.argument<Boolean>("active") ?: false)
+                    result.success(null)
+                }
+
+                "consumeLaunchAction" -> {
+                    val a = pendingLaunchAction
+                    pendingLaunchAction = null
+                    result.success(a)
+                }
+
+                "shareText" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text.take(500))
+                    }
+                    activity.startActivity(Intent.createChooser(send, null))
+                    result.success(null)
+                }
+
+                else -> result.notImplemented()
+            }
+        } catch (e: SecurityException) {
+            result.success("unavailable")
+        } catch (e: Exception) {
+            result.error("native_error", e.javaClass.simpleName, null)
+        }
+    }
+
+    private fun isValidNumber(p: String) = Regex("^\\+?[0-9]{3,15}$").matches(p)
+
+    private fun isEmergencyNumber(phone: String): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            (ctx.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).isEmergencyNumber(phone)
+        } else {
+            @Suppress("DEPRECATION")
+            PhoneNumberUtils.isEmergencyNumber(phone)
+        }
+    } catch (e: Exception) {
+        // If we cannot tell, treat short numbers as potential emergency numbers.
+        phone.length <= 4
+    }
+
+    private fun placeCall(phone: String): String {
+        if (!hasTelephony()) return "unavailable"
+        val uri = Uri.fromParts("tel", phone, null)
+        // Android never lets apps auto-dial emergency numbers; open the dialer.
+        if (isEmergencyNumber(phone) || !granted(Manifest.permission.CALL_PHONE)) {
+            activity.startActivity(Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return "needsUser"
+        }
+        activity.startActivity(Intent(Intent.ACTION_CALL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "success"
+    }
+
+    private fun deviceStatus(): Map<String, Any?> {
+        val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) pm.currentThermalStatus else null
+        return mapOf(
+            "battery" to bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
+            "charging" to bm.isCharging,
+            "thermal" to thermal,
+            "powerSave" to pm.isPowerSaveMode,
+        )
+    }
+
+    companion object {
+        @Volatile
+        var pendingLaunchAction: String? = null
+    }
+}

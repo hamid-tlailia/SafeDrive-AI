@@ -1,0 +1,125 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:safedrive_ai/app.dart';
+import 'package:safedrive_ai/core/platform/native_bridge.dart';
+import 'package:safedrive_ai/core/routing/app_scope.dart';
+import 'package:safedrive_ai/core/services/app_controller.dart';
+import 'package:safedrive_ai/core/services/location_service.dart';
+import 'package:safedrive_ai/core/services/motion_service.dart';
+import 'package:safedrive_ai/core/services/session_controller.dart';
+import 'package:safedrive_ai/features/driver_monitoring/data/camera_face_analyzer.dart';
+import 'package:safedrive_ai/features/drowsiness/domain/drowsiness_engine.dart';
+import 'package:safedrive_ai/features/emergency/data/contacts_repository.dart';
+import 'package:safedrive_ai/features/emergency/domain/emergency_models.dart';
+import 'package:safedrive_ai/features/emergency/domain/emergency_workflow.dart';
+import 'package:safedrive_ai/features/settings/data/settings_repository.dart';
+import 'package:safedrive_ai/features/trips/data/trip_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _Gw implements EmergencyGateway {
+  final sent = <String>[];
+  @override
+  Future<bool> canSendSmsAutomatically() async => true;
+  @override
+  Future<bool> canCallAutomatically() async => true;
+  @override
+  Future<ActionStatus> sendSms(String p, String m) async {
+    sent.add(p);
+    return ActionStatus.success;
+  }
+
+  @override
+  Future<ActionStatus> composeSms(List<String> p, String m) async => ActionStatus.needsUser;
+  @override
+  Future<ActionStatus> placeCall(String p) async => ActionStatus.success;
+  @override
+  Future<ActionStatus> openDialer(String p) async => ActionStatus.needsUser;
+  @override
+  Future<LocationFix?> currentLocation(Duration t) async => null;
+}
+
+const _c = [EmergencyContact(id: '1', name: 'A', phone: '+97455550001', priority: 1)];
+
+Future<(SessionController, EmergencyWorkflow, _Gw)> _pump(WidgetTester tester) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = const Size(1170, 2532);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  final gw = _Gw();
+  final em = EmergencyWorkflow(gateway: gw, contactsLoader: () async => _c);
+  final trips = TripRepository(factory: databaseFactoryFfiNoIsolate, path: inMemoryDatabasePath);
+  final s = SessionController(
+    native: NativeBridge(),
+    location: LocationService(),
+    motion: MotionService(),
+    camera: CameraFaceAnalyzer(),
+    trips: trips,
+    emergency: em,
+  );
+  final app = AppController(settingsRepo: SettingsRepository(), contactsRepo: ContactsRepository())
+    ..contacts = _c
+    ..session = s
+    ..emergency = em;
+  await tester.pumpWidget(AppScope(app: app, session: s, emergency: em, trips: trips, native: NativeBridge(), child: const SafeDriveApp()));
+  await tester.pump();
+  return (s, em, gw);
+}
+
+void main() {
+  setUpAll(sqfliteFfiInit);
+  testWidgets('crash: "I am OK" cancels countdown, nothing is sent', (tester) async {
+    final (_, em, gw) = await _pump(tester);
+    em.startCountdown(EmergencyTrigger.crash);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('هل أنت بخير؟'), findsOneWidget);
+    expect(find.text('00:30'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('00:27'), findsOneWidget);
+
+    await tester.tap(find.text('أنا بخير'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(em.phase, EmergencyPhase.cancelled);
+    expect(find.text('تم إلغاء العملية'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 40));
+    expect(gw.sent, isEmpty);
+
+    await tester.tap(find.text('إغلاق'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(em.phase, EmergencyPhase.idle);
+  });
+
+  testWidgets('crash: "request help" dispatches immediately with truthful status', (tester) async {
+    final (_, em, gw) = await _pump(tester);
+    em.startCountdown(EmergencyTrigger.crash);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('طلب المساعدة'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(gw.sent, ['+97455550001']);
+    expect(em.phase, EmergencyPhase.completed);
+    expect(find.text('اكتملت عملية الطوارئ'), findsOneWidget);
+    // Location was unavailable: the UI must say so, not show success.
+    expect(find.text('الموقع غير متاح'), findsOneWidget);
+    await tester.tap(find.text('إغلاق'));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('early warning shows and "OK" acknowledges it', (tester) async {
+    final (s, _, _) = await _pump(tester);
+    s.alertState = const DrowsinessState(level: DrowsinessLevel.early, activeAlert: DrowsinessLevel.early);
+    s.debugNotify();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('تنبيه النعاس المبكر'), findsOneWidget);
+    // "Ignore" is disabled for the first 5 s.
+    expect(find.text('تجاهل (5 ثوانٍ)'), findsOneWidget);
+    await tester.tap(find.text('حسناً'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    expect(s.alertState.activeAlert, DrowsinessLevel.normal);
+    expect(find.text('تنبيه النعاس المبكر'), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+  });
+}
