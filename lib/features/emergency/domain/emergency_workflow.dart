@@ -30,7 +30,55 @@ abstract class EmergencyGateway {
   Future<LocationFix?> currentLocation(Duration timeout);
 }
 
+/// Workflow progress. `completed` means the workflow FINISHED running; it
+/// says nothing about delivery. See [EmergencyOutcome] for the result.
 enum EmergencyPhase { idle, countdown, locating, notifying, calling, completed, cancelled }
+
+/// Truthful result of a finished workflow, over the REQUIRED actions (an SMS
+/// to every contact, plus the call to the primary contact when enabled).
+/// "Success" for a call means dialing started, never that it was answered;
+/// for an SMS it means the phone's radio accepted it, not that it arrived.
+enum EmergencyOutcome {
+  /// Every required action was accepted by the phone.
+  allSucceeded,
+
+  /// Some succeeded, others failed / were unavailable / await the user.
+  partial,
+
+  /// Nothing succeeded and nothing is waiting for the user.
+  failed,
+
+  /// No emergency contacts: nothing could be sent.
+  noContacts,
+
+  /// Nothing failed, but some actions wait for the user (SMS composer or
+  /// dialer opened: press send / call).
+  awaitingUser,
+
+  /// Cancelled by the user (actions already done stay done).
+  cancelled,
+}
+
+/// Computes the outcome from per-contact results. Pure function.
+EmergencyOutcome computeOutcome({
+  required List<ContactResult> results,
+  required bool cancelled,
+  required bool callRequired,
+}) {
+  if (cancelled) return EmergencyOutcome.cancelled;
+  if (results.isEmpty) return EmergencyOutcome.noContacts;
+  final required = <ActionStatus>[
+    for (final r in results) r.sms,
+    if (callRequired) results.first.call,
+  ];
+  final ok = required.where((s) => s == ActionStatus.success).length;
+  final waiting = required.where((s) => s == ActionStatus.needsUser).length;
+  final bad = required.length - ok - waiting;
+  if (ok == required.length) return EmergencyOutcome.allSucceeded;
+  if (bad == 0) return EmergencyOutcome.awaitingUser;
+  if (ok == 0 && waiting == 0) return EmergencyOutcome.failed;
+  return EmergencyOutcome.partial;
+}
 
 class EmergencyConfig {
   const EmergencyConfig({
@@ -66,6 +114,7 @@ class EmergencySummary {
     required this.results,
     required this.location,
     required this.cancelledByUser,
+    required this.outcome,
   });
 
   final EmergencyTrigger trigger;
@@ -75,6 +124,7 @@ class EmergencySummary {
   final List<ContactResult> results;
   final LocationFix? location;
   final bool cancelledByUser;
+  final EmergencyOutcome outcome;
 }
 
 /// Emergency orchestration state machine:
@@ -103,8 +153,13 @@ class EmergencyWorkflow extends ChangeNotifier {
   bool _cancelRequested = false;
   String? _message;
   bool _noContacts = false;
+  bool _callRequired = false;
+  EmergencyOutcome? _outcome;
 
   EmergencyPhase get phase => _phase;
+
+  /// Result of the finished workflow (null while running or idle).
+  EmergencyOutcome? get outcome => _outcome;
   EmergencyTrigger? get trigger => _trigger;
   int get remainingSeconds => _remaining;
   LocationFix? get location => _location;
@@ -176,6 +231,8 @@ class EmergencyWorkflow extends ChangeNotifier {
     _cancelRequested = false;
     _message = null;
     _noContacts = false;
+    _callRequired = false;
+    _outcome = null;
   }
 
   String buildMessage(LocationFix? loc) {
@@ -203,7 +260,8 @@ class EmergencyWorkflow extends ChangeNotifier {
 
     final contacts = [...await contactsLoader()]..sort((a, b) => a.priority.compareTo(b.priority));
     _results = contacts.map((c) => ContactResult(contact: c)).toList();
-    if (config.callPrimaryContact && _results.isNotEmpty) {
+    _callRequired = config.callPrimaryContact && _results.isNotEmpty;
+    if (_callRequired) {
       _results[0] = _results[0].copyWith(call: ActionStatus.pending);
     }
     _noContacts = contacts.isEmpty;
@@ -265,6 +323,7 @@ class EmergencyWorkflow extends ChangeNotifier {
       }
       _results = [..._results]..[0] = _results[0].copyWith(call: st);
     }
+    _outcome = computeOutcome(results: _results, cancelled: false, callRequired: _callRequired);
     _phase = EmergencyPhase.completed;
     notifyListeners();
     _finish(cancelled: false);
@@ -272,6 +331,15 @@ class EmergencyWorkflow extends ChangeNotifier {
 
   void _finish({required bool cancelled}) {
     if (cancelled) {
+      // Actions not started yet are marked skipped (never left "pending").
+      _results = [
+        for (final r in _results)
+          r.copyWith(
+            sms: r.sms == ActionStatus.pending || r.sms == ActionStatus.inProgress ? ActionStatus.skipped : r.sms,
+            call: r.call == ActionStatus.pending || r.call == ActionStatus.inProgress ? ActionStatus.skipped : r.call,
+          ),
+      ];
+      _outcome = EmergencyOutcome.cancelled;
       _phase = EmergencyPhase.cancelled;
       notifyListeners();
     }
@@ -283,6 +351,7 @@ class EmergencyWorkflow extends ChangeNotifier {
       results: _results,
       location: _location,
       cancelledByUser: cancelled,
+      outcome: _outcome ?? EmergencyOutcome.cancelled,
     ));
   }
 

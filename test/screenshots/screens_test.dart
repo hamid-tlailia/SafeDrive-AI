@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:safedrive_ai/app.dart';
+import 'package:safedrive_ai/core/diagnostics/diag_log.dart';
 import 'package:safedrive_ai/core/platform/native_bridge.dart';
 import 'package:safedrive_ai/core/routing/app_scope.dart';
 import 'package:safedrive_ai/core/services/app_controller.dart';
@@ -246,6 +247,19 @@ void main() {
     await _finish(tester);
   });
 
+  testWidgets('1c dashboard verifying (candidate)', (tester) async {
+    final env = await _setup(tester);
+    env.session.drivingStatus = const DrivingStatus(
+        state: DrivingState.candidate,
+        confidence: 0.8,
+        manual: false,
+        progress: 0.4,
+        evidence: DrivingEvidence.activityAndSpeed);
+    await tester.pumpWidget(env.build());
+    await _shot(tester, '1c_dashboard_verifying');
+    await _finish(tester);
+  });
+
   testWidgets('2 monitoring', (tester) async {
     final env = await _setup(tester);
     env.driving();
@@ -365,4 +379,14 @@ void main() {
     await _shot(tester, '12_general_settings');
     await _finish(tester);
   });
+
+  testWidgets('13 diagnostics (diagnostic build only)', (tester) async {
+    if (!kDiagnosticsBuild) return;
+    final env = await _setup(tester);
+    await tester.pumpWidget(env.build());
+    unawaited(_nav(tester).pushNamed('/diagnostics'));
+    await _shot(tester, '13_diagnostics');
+    await _finish(tester);
+  });
 }
+

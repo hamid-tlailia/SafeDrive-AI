@@ -131,6 +131,20 @@ class AttentionTracker {
     _longClosures = 0;
   }
 
+  /// Starts a fresh fatigue-evidence period (new driving session): drops
+  /// closures, blinks, yawns, nods, the PERCLOS window and any episode in
+  /// progress, so nothing observed before the session can feed an alert.
+  /// Keeps the open-eye baseline and neutral head pose (calibration only).
+  void resetEvidence() {
+    _frames.clear();
+    _blinks.clear();
+    _yawns.clear();
+    _nods.clear();
+    _longClosureTimes.clear();
+    _start = _closureStart = _lastClosedAt = _yawnStart = _headDownStart = _awayStart = null;
+    _longClosures = 0;
+  }
+
   double? get baselineEar => _cachedBaseEar;
   double get minQuality => _cfg.minQuality;
   double get closedThreshold => _cfg.eyeClosedOpenness;

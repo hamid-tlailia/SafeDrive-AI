@@ -8,6 +8,8 @@ import '../../core/services/permission_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../driver_monitoring/data/camera_face_analyzer.dart';
 import '../driver_monitoring/domain/attention_tracker.dart';
+import '../driving_detection/domain/driving_detector.dart';
+import '../drowsiness/domain/drowsiness_engine.dart';
 
 /// Developer diagnostics (diagnostic builds only). Shows the real runtime
 /// values of every stage: camera → frame → ML Kit → tracker → engine →
@@ -42,24 +44,44 @@ class DiagnosticsScreen extends StatelessWidget {
             final a = s.attention;
             final e = s.alertState;
             final running = cam.state == CameraState.running;
+            final ds = s.drivingStatus;
+            final act = s.lastActivity;
+            final gps = s.location.last;
             return ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), children: [
               const _Steps(),
-              Row(children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: running ? AppColors.red : AppColors.cyan),
-                    icon: Icon(running ? Icons.stop_rounded : Icons.play_arrow_rounded),
-                    label: Text(running ? 'Stop monitoring' : 'Start monitoring'),
-                    onPressed: () async {
-                      if (running) {
-                        await s.stopMonitoring();
-                      } else {
-                        await PermissionService().requestSessionPermissions();
-                        if (!s.isSessionActive) await s.startManualSession();
-                        await s.startMonitoring();
-                      }
-                    },
-                  ),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.blue),
+                  icon: const Icon(Icons.videocam_outlined),
+                  label: const Text('A. Camera only (NO trip)'),
+                  onPressed: running || s.isSessionActive
+                      ? null
+                      : () async {
+                          await PermissionService().requestSessionPermissions();
+                          await s.debugStartCameraWithoutSession();
+                        },
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.cyan),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('B. Start manual trip + camera'),
+                  onPressed: s.isSessionActive
+                      ? null
+                      : () async {
+                          await PermissionService().requestSessionPermissions();
+                          await s.startManualSession();
+                          if (!s.isMonitoring) await s.startMonitoring();
+                        },
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+                  icon: const Icon(Icons.stop_rounded),
+                  label: const Text('C. End trip'),
+                  onPressed: s.isSessionActive ? s.stopSession : null,
+                ),
+                OutlinedButton(
+                  onPressed: running && !s.isSessionActive ? s.stopMonitoring : null,
+                  child: const Text('Stop camera'),
                 ),
               ]),
               const SizedBox(height: 8),
@@ -73,6 +95,20 @@ class DiagnosticsScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+              _Section('0. Driving session', [
+                ('session active', s.isSessionActive ? 'YES${ds.manual ? ' (manual)' : ' (automatic)'}' : 'no',
+                    s.isSessionActive ? _ok : null),
+                ('detector state', ds.state.name, ds.state == DrivingState.driving ? _ok : null),
+                ('evidence', ds.evidence.name, null),
+                ('verification progress', '${(ds.progress * 100).floor()}%', null),
+                ('evidence strength', ds.confidence.toStringAsFixed(2), null),
+                ('activity', act == null ? 'none received' : '${act.type.name} ${act.confidence}% (${_ago(act.time)})', null),
+                ('GPS speed', gps == null ? 'no fix' : '${(gps.speedMps * 3.6).toStringAsFixed(1)} km/h ±${gps.speedAccuracyMps?.toStringAsFixed(1) ?? '?'} m/s (${_ago(gps.time)})',
+                    gps == null ? _warn : null),
+                ('sensors / auto-detect', '${s.sensorsOn ? 'on' : 'off'} / ${s.settings.autoDetectDriving ? 'on' : 'off'}', null),
+                ('restart suppressed', s.driving.suppressed ? 'yes (manual stop)' : 'no', null),
+                ('vibration (info only)', s.driving.vibration.toStringAsFixed(2), null),
+              ]),
               _Section('1. Camera', [
                 ('state', cam.state.name, cam.state == CameraState.running ? _ok : _bad),
                 ('error code', cam.errorCode ?? '-', cam.errorCode == null ? null : _bad),
@@ -120,7 +156,11 @@ class DiagnosticsScreen extends StatelessWidget {
                 ('head', '${a.headState.name} down=${a.headDownMs}ms away=${a.awayMs}ms', null),
               ]),
               _Section('5. Drowsiness engine', [
+                ('ALERT DECISION', s.alertDecision,
+                    e.gate == AlertGate.authorized ? _ok : (e.gate == AlertGate.noSession ? null : _warn)),
                 ('vehicle motion', '${e.motion.name}${s.debugTreatAsMoving ? ' (TEST OVERRIDE)' : ''}', null),
+                ('fatigue evidence', 'long=${a.longClosuresInWindow} perclos=${a.perclos == null ? '-' : '${(a.perclos! * 100).round()}%'} '
+                    'yawns=${a.yawnsInWindow} nods=${a.nodsInWindow}', null),
                 ('long closures (5 min)', '${a.longClosuresInWindow} (orange at ${s.tracker.longClosuresEarly})', null),
                 ('level', e.level.name, _levelColor(e.level.name)),
                 ('active alert', e.activeAlert.name, _levelColor(e.activeAlert.name)),
@@ -187,6 +227,13 @@ class DiagnosticsScreen extends StatelessWidget {
     final e = s.alertState;
     final b = StringBuffer()
       ..writeln('SafeDrive AI diagnostics ${AppInfo.version} @ ${DateTime.now().toIso8601String()}')
+      ..writeln('session: active=${s.isSessionActive} manual=${s.drivingStatus.manual} state=${s.drivingStatus.state.name} '
+          'evidence=${s.drivingStatus.evidence.name} progress=${(s.drivingStatus.progress * 100).floor()}% '
+          'conf=${s.drivingStatus.confidence.toStringAsFixed(2)} suppressed=${s.driving.suppressed}')
+      ..writeln('activity: ${s.lastActivity == null ? 'none' : '${s.lastActivity!.type.name} ${s.lastActivity!.confidence}% age=${DateTime.now().difference(s.lastActivity!.time).inSeconds}s'} '
+          'gps: ${s.location.last == null ? 'no fix' : '${(s.location.last!.speedMps * 3.6).toStringAsFixed(1)}km/h acc=${s.location.last!.speedAccuracyMps?.toStringAsFixed(1)}m/s age=${DateTime.now().difference(s.location.last!.time).inSeconds}s'} '
+          'sensors=${s.sensorsOn}')
+      ..writeln('decision: ${s.alertDecision}')
       ..writeln('camera=${s.camera.state.name} err=${s.camera.errorCode} preview=${st.previewSize} '
           'sensor=${st.sensorOrientation} rot=${st.rotationUsed} locked=${st.rotationLocked}')
       ..writeln('frame=${st.formatGroup}/${st.formatRaw} planes=${st.planeCount} ${st.width}x${st.height} bytes=${st.bytes}')
@@ -201,7 +248,8 @@ class DiagnosticsScreen extends StatelessWidget {
           'perclos=${_f(a.perclos)} bpm=${_f(a.blinksPerMinute, 0)} long=${a.longClosures}')
       ..writeln('engine: level=${e.level.name} alert=${e.activeAlert.name} reasons=${e.reasons.map((r) => r.name).join(',')} '
           'lastAlert=${s.lastAlertLevel?.name}@${s.lastAlertAt?.toIso8601String()} motion=${e.motion.name} '
-          'override=${s.debugTreatAsMoving} longWin=${a.longClosuresInWindow}')
+          'override=${s.debugTreatAsMoving} gate=${e.gate.name} longWin=${a.longClosuresInWindow} '
+          'yawns=${a.yawnsInWindow} nods=${a.nodsInWindow}')
       ..writeln('delivery: overlay=${uiAlertTrace.shown} alarms=${s.alarmsStarted} noReport=${s.alarmsWithoutReport} '
           'last=${s.lastAlarmReport}')
       ..writeln('--- log ---');
@@ -226,10 +274,11 @@ class _Steps extends StatelessWidget {
         child: const Directionality(
           textDirection: TextDirection.rtl,
           child: Text(
-            'وضع التشخيص — للاختبار والسيارة متوقفة فقط.\n'
-            '١) شغّل المراقبة وانظر للكاميرا ١٥ ثانية بعينين مفتوحتين.\n'
-            '٢) أغمض عينيك ٣ ثوانٍ ثم افتحهما.\n'
-            '٣) اضغط زر المشاركة أعلى الشاشة وأرسل التقرير.',
+            'وضع التشخيص: للاختبار والسيارة متوقفة فقط.\n'
+            'أ) زر A (كاميرا بدون رحلة): أغمض عينيك ٣ ثوانٍ مرتين. المتوقع: لا تنبيه، والقرار BLOCKED.\n'
+            'ب) زر B (رحلة يدوية): أغمض ٣ ثوانٍ. المتوقع: أحمر إن كانت الحركة غير معروفة، ولا أحمر إن كانت متوقفة بـ GPS.\n'
+            'ج) زر C (إنهاء الرحلة) أثناء التنبيه: يجب أن يختفي التنبيه ويتوقف الصوت.\n'
+            'د) اضغط زر المشاركة أعلى الشاشة وأرسل التقرير بعد كل خطوة.',
             style: TextStyle(fontSize: 13, height: 1.5),
           ),
         ),

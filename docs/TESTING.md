@@ -34,7 +34,7 @@ flutter test test/screenshots --tags screenshots --dart-define=W=412 --dart-defi
 ## 2. Diagnostic round (do this first)
 
 Build: `flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=SAFEDRIVE_DIAGNOSTICS=true`
-(file: `SafeDrive-AI-1.2.0-DIAGNOSTIC-arm64.apk`). It installs over earlier versions and keeps your data.
+(file: `SafeDrive-AI-1.3.0-DIAGNOSTIC-arm64.apk`). It installs over earlier versions and keeps your data.
 
 **Parked, engine off, or at home. Phone on a mount or propped up at arm's length, in portrait.**
 
@@ -53,7 +53,45 @@ How to read section 2 of the report:
 - `processed` grows but `faces in last frame` = 0 while your face is visible: watch `rotation used`; the app tries other rotations every 2 s.
 - Face found but no alert with eyes closed: compare `eye-open prob L/R` (should drop below ~0.3) and `openness` (should drop below 0.35).
 
-## 2b. Round 2 (v1.2.0): what to test next
+## 2c. Round 3 (v1.3.0): driving-session gate — do this first
+
+Since v1.3.0, **no drowsiness alert is possible without a driving session**. In the diagnostic build
+the Diagnostics screen has four buttons:
+**A** "Camera only (NO trip)", **B** "Start manual trip + camera", **C** "End trip", **Stop camera**.
+Section **0. Driving session** shows the detector state, evidence, progress, activity, GPS speed ± accuracy;
+the engine section shows **ALERT DECISION** (BLOCKED / AUTHORIZED and why).
+
+**Parked, engine off or in P, or at home.**
+
+| # | Action | Expected |
+|---|---|---|
+| S1 | Tap **A**. Close your eyes for 4 s, three times within 2 min | **No alert, no sound**. ALERT DECISION = `BLOCKED: no driving session`; dashboard tile "Face seen · no trip" (وجه مرصود · بلا رحلة) |
+| S2 | Sit in the parked car with the engine running for 3 min (A still on) | Section 0 stays `idle` or `candidate` with "waiting for speed"; **never** `driving`; no alert |
+| S3 | Tap **B** (manual trip). Close your eyes once for 3 s (switch "treat as moving" OFF, outdoors with GPS) | Stationary: no red; closures counted toward orange only |
+| S4 | Within 5 min, close again for ~1.5 s | **Orange** (repeated closure) |
+| S5 | Turn **"Test: treat vehicle as moving"** ON, close your eyes for 3 s | **Red**, siren + vibration |
+| S6 | While red is ringing, tap **C** (end trip) | Alarm stops, alert screen disappears, decision returns to BLOCKED |
+| S7 | Tap **B** again | Counters start from zero (long closures = 0) |
+| S8 | During B, cover the camera / turn away for 10 s | "Tracking unavailable" — **not** a drowsiness alert |
+| S9 | Normal blinking 60 s during B | No alert |
+| S10 | Tap **Share report** and send it | — |
+
+**Auto-detection (only as a passenger, or let someone else drive; never test while you drive):**
+with the app open on the dashboard, watch "Checking for a vehicle" → "Driving confirmed" after
+~30–60 s above 15–25 km/h, "Temporary stop" at lights, and "Trip ended" a few minutes after parking.
+Share the diagnostic report at the end. Walking or a bus ride at low speed should not confirm a trip.
+Note: the app cannot tell the driver from a passenger.
+
+**Emergency (your own second phone as the only contact):** trigger SOS from the dashboard and let the
+countdown finish. The result screen must show one headline ("All required actions completed", "Only partially
+completed", or failed), a per-contact SMS line ("Accepted by the phone") and a call line
+("Call started (not answered)"). The 999 number is only opened in the dialer.
+Cancel during the countdown: nothing is sent.
+
+## 2b. Round 2 (v1.2.0): historical — superseded by §2c
+
+> R2–R5 below were written before the session gate. In v1.3.0 they only apply after starting a
+> trip with button **B**; without a trip no alert is expected.
 
 Use the diagnostic APK, **parked**. The red alarm for a closure now needs "moving" or "unknown" motion.
 Parked with good GPS, the app knows you are stopped. To test the red alarm safely, use the switch

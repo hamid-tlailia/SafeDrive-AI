@@ -900,4 +900,90 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get genThemeLight => 'فاتح';
+
+  @override
+  String get drvIdle => 'غير نشط';
+
+  @override
+  String get drvVerifying => 'جارٍ التحقق من وجود مركبة';
+
+  @override
+  String get drvConfirmed => 'تم تأكيد القيادة';
+
+  @override
+  String get drvManual => 'رحلة يدوية';
+
+  @override
+  String get drvStopped => 'توقف مؤقت';
+
+  @override
+  String get drvEnded => 'انتهت الرحلة';
+
+  @override
+  String drvProgress(Object p) {
+    return 'التحقق $p٪';
+  }
+
+  @override
+  String get drvEvidenceLow => 'الأدلة: ضعيفة';
+
+  @override
+  String get drvEvidenceMedium => 'الأدلة: متوسطة';
+
+  @override
+  String get drvEvidenceHigh => 'الأدلة: قوية';
+
+  @override
+  String get drvWaitingSpeed => 'بانتظار سرعة GPS موثوقة';
+
+  @override
+  String get drvBlockedFoot => 'رُصد مشي أو دراجة';
+
+  @override
+  String get drvSessionContinues => 'الرحلة مستمرة';
+
+  @override
+  String get monCamStarting => 'جارٍ التشغيل';
+
+  @override
+  String get monCamActive => 'الكاميرا تعمل';
+
+  @override
+  String get tileFaceNoTrip => 'وجه مرصود · بلا رحلة';
+
+  @override
+  String get monAlertsNeedTrip => 'تنبيهات النعاس تعمل فقط أثناء رحلة مؤكدة.';
+
+  @override
+  String get smsAccepted => 'قبلها نظام الهاتف';
+
+  @override
+  String get smsNeedsUser => 'اضغط إرسال في الرسائل';
+
+  @override
+  String get callInitiated => 'بدأ الاتصال (لا يعني الرد)';
+
+  @override
+  String get callDialer => 'فُتح الاتصال: اضغط اتصال';
+
+  @override
+  String get outcomeAllOk => 'تمت جميع الإجراءات المطلوبة';
+
+  @override
+  String get outcomePartial => 'اكتملت بعض الإجراءات فقط';
+
+  @override
+  String get outcomeFailed => 'فشلت إجراءات الطوارئ';
+
+  @override
+  String get outcomeNoContacts => 'لم يُرسل شيء: لا توجد جهات اتصال طوارئ';
+
+  @override
+  String get outcomeAwaitingUser => 'بانتظار إجراء منك لإكمال الإرسال';
+
+  @override
+  String get statusPartial => 'جزئي';
+
+  @override
+  String get sosCallNote => 'بدء الاتصال لا يعني أن أحداً أجاب.';
 }

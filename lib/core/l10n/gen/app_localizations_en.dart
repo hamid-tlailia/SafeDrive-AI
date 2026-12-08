@@ -906,4 +906,91 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get genThemeLight => 'Light';
+
+  @override
+  String get drvIdle => 'Not active';
+
+  @override
+  String get drvVerifying => 'Checking for a vehicle';
+
+  @override
+  String get drvConfirmed => 'Driving confirmed';
+
+  @override
+  String get drvManual => 'Manual trip';
+
+  @override
+  String get drvStopped => 'Temporary stop';
+
+  @override
+  String get drvEnded => 'Trip ended';
+
+  @override
+  String drvProgress(Object p) {
+    return 'Verifying $p%';
+  }
+
+  @override
+  String get drvEvidenceLow => 'Evidence: weak';
+
+  @override
+  String get drvEvidenceMedium => 'Evidence: medium';
+
+  @override
+  String get drvEvidenceHigh => 'Evidence: strong';
+
+  @override
+  String get drvWaitingSpeed => 'Waiting for reliable GPS speed';
+
+  @override
+  String get drvBlockedFoot => 'Walking or cycling detected';
+
+  @override
+  String get drvSessionContinues => 'Trip continues';
+
+  @override
+  String get monCamStarting => 'Starting';
+
+  @override
+  String get monCamActive => 'Camera on';
+
+  @override
+  String get tileFaceNoTrip => 'Face seen · no trip';
+
+  @override
+  String get monAlertsNeedTrip =>
+      'Drowsiness alerts work only during a confirmed trip.';
+
+  @override
+  String get smsAccepted => 'Accepted by the phone';
+
+  @override
+  String get smsNeedsUser => 'Press send in Messages';
+
+  @override
+  String get callInitiated => 'Call started (not answered)';
+
+  @override
+  String get callDialer => 'Dialer opened: press call';
+
+  @override
+  String get outcomeAllOk => 'All required actions completed';
+
+  @override
+  String get outcomePartial => 'Only partially completed';
+
+  @override
+  String get outcomeFailed => 'Emergency actions failed';
+
+  @override
+  String get outcomeNoContacts => 'Nothing sent: no emergency contacts';
+
+  @override
+  String get outcomeAwaitingUser => 'Waiting for you to finish sending';
+
+  @override
+  String get statusPartial => 'Partial';
+
+  @override
+  String get sosCallNote => 'A started call does not mean anyone answered.';
 }

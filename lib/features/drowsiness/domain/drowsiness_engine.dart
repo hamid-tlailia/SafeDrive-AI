@@ -4,6 +4,20 @@ import 'motion_context.dart';
 
 enum DrowsinessLevel { unavailable, normal, early, critical }
 
+/// Whether drowsiness-driving alerts may be raised right now. Alerts are
+/// authorized only during a confirmed (automatic or manual) driving session.
+enum AlertGate {
+  /// No active driving session: no early or critical alert, no evidence kept.
+  noSession,
+
+  /// Session active but the face/eyes cannot be measured: never treated as
+  /// drowsiness.
+  trackingUnavailable,
+
+  /// Session active and tracking OK: the policy below applies.
+  authorized,
+}
+
 enum DrowsinessReason { prolongedClosure, repeatedClosures, perclos, yawning, nodding, headDown, distraction, combined }
 
 /// Output of the engine after each attention snapshot.
@@ -17,6 +31,7 @@ class DrowsinessState {
     this.newAlert = false,
     this.escalated = false,
     this.motion = MotionContext.unknown,
+    this.gate = AlertGate.noSession,
   });
 
   static const initial = DrowsinessState(
@@ -45,6 +60,9 @@ class DrowsinessState {
 
   /// Vehicle motion context used for this decision.
   final MotionContext motion;
+
+  /// Alert authorization decision for this update.
+  final AlertGate gate;
 }
 
 /// Multi-signal, persistence-based drowsiness classifier with cooldowns and
@@ -78,11 +96,31 @@ class DrowsinessEngine {
   ///   head down while the vehicle is moving (or motion unknown: fail-safe),
   ///   or strong drowsiness evidence (PERCLOS critical, repeated nods, three
   ///   independent early signals) in any context.
-  /// - Vehicle confirmed stationary: eye closures and looking away are not an
-  ///   immediate danger, so no critical alarm for them; closures still count
-  ///   toward the fatigue evidence.
-  DrowsinessState update(AttentionSnapshot s, {MotionContext motion = MotionContext.unknown}) {
+  /// - Vehicle confirmed stationary DURING a session (traffic light, jam):
+  ///   eye closures, head-down and looking away are not an immediate danger,
+  ///   so no critical alarm for them; closures still count toward the fatigue
+  ///   evidence (orange). Motion unknown during a session (GPS lost, tunnel)
+  ///   is treated as moving: the session itself is the confirmation.
+  /// - Levels name what is measured: early = possible fatigue, critical =
+  ///   immediate driving danger. A prolonged closure is a danger while
+  ///   driving whatever its cause; it is not a medical diagnosis.
+  ///
+  /// SESSION GATE: when [sessionActive] is false the engine raises nothing,
+  /// clears any active alert and drops its persistence/cooldown state, so a
+  /// stale alert can never survive into or out of a driving session.
+  /// Sensitivity presets only change thresholds; they cannot bypass this.
+  DrowsinessState update(AttentionSnapshot s, {required bool sessionActive, MotionContext motion = MotionContext.unknown}) {
     final now = s.time;
+    if (!sessionActive) {
+      reset();
+      _state = DrowsinessState(
+        level: s.isTracking ? DrowsinessLevel.normal : DrowsinessLevel.unavailable,
+        activeAlert: DrowsinessLevel.normal,
+        motion: motion,
+        gate: AlertGate.noSession,
+      );
+      return _state;
+    }
     final early = <DrowsinessReason>{};
     final critical = <DrowsinessReason>{};
     final moving = motion != MotionContext.stationary;
@@ -185,6 +223,7 @@ class DrowsinessEngine {
       newAlert: newAlert,
       escalated: escalated,
       motion: motion,
+      gate: s.isTracking ? AlertGate.authorized : AlertGate.trackingUnavailable,
     );
     return _state;
   }
@@ -200,6 +239,7 @@ class DrowsinessEngine {
       _earlyCooldownUntil = now.add(const Duration(seconds: 60));
     }
     _earlySince = null;
-    _state = DrowsinessState(level: _state.level, activeAlert: DrowsinessLevel.normal);
+    _state = DrowsinessState(
+        level: _state.level, activeAlert: DrowsinessLevel.normal, motion: _state.motion, gate: _state.gate);
   }
 }

@@ -131,8 +131,29 @@ class SessionController extends ChangeNotifier {
   bool _wasTracking = false;
   DateTime? _criticalSince;
   bool _sensorsOn = false;
+  DateTime? _lastVehicleActivityAt;
+
+  /// Last activity-recognition reading (diagnostics).
+  ActivityReading? lastActivity;
+
+  /// Auto-detection idle this long without "in vehicle" activity: GPS and
+  /// motion sensors are switched off again (they restart on the next
+  /// in-vehicle reading).
+  static const sensorIdleOff = Duration(minutes: 5);
 
   bool get isSessionActive => drivingStatus.isDriving;
+  bool get sensorsOn => _sensorsOn;
+
+  /// Human-readable alert authorization decision (diagnostics).
+  String get alertDecision => switch (alertState.gate) {
+        AlertGate.noSession => 'BLOCKED: no driving session',
+        AlertGate.trackingUnavailable => 'BLOCKED: tracking unavailable (never treated as drowsiness)',
+        AlertGate.authorized => switch (alertState.motion) {
+            MotionContext.stationary => 'AUTHORIZED (stopped: orange evidence only, no red for closure/head-down)',
+            MotionContext.moving => 'AUTHORIZED (moving: red for closure >= 2 s)',
+            MotionContext.unknown => 'AUTHORIZED (motion unknown in session: fail-safe red for closure >= 2 s)',
+          },
+      };
   bool get isMonitoring => camera.state == CameraState.running;
 
   // ---------------------------------------------------------------------
@@ -169,7 +190,11 @@ class SessionController extends ChangeNotifier {
     if (on) {
       _actSub = native.activityStream().listen((a) {
         driving.onActivity(a.type, a.confidence, a.time);
-        if (a.type == ActivityType.inVehicle && a.confidence >= 50) _ensureSensors();
+        lastActivity = a;
+        if (a.type == ActivityType.inVehicle && a.confidence >= 50) {
+          _lastVehicleActivityAt = a.time;
+          _ensureSensors();
+        }
         _evaluate();
       }, onError: (Object _) {});
     }
@@ -178,9 +203,23 @@ class SessionController extends ChangeNotifier {
   Future<void> _ensureSensors() async {
     if (_sensorsOn) return;
     _sensorsOn = true;
-    gpsAvailable = await location.start();
-    _gpsSub ??= location.readings.listen(_onGps);
-    motion.start();
+    // A GPS or sensor failure must never prevent a (manual) session: the
+    // session runs with motion "unknown" and the UI shows GPS unavailable.
+    try {
+      gpsAvailable = await location.start();
+      _gpsSub ??= location.readings.listen(_onGps, onError: (Object e) {
+        gpsAvailable = false;
+        diagLog.add('gps error: $e');
+      });
+    } catch (e) {
+      gpsAvailable = false;
+      diagLog.add('gps start failed: $e');
+    }
+    try {
+      motion.start();
+    } catch (e) {
+      diagLog.add('motion sensors failed: $e');
+    }
     _tick ??= Timer.periodic(const Duration(seconds: 1), (_) => _evaluate());
     notifyListeners();
   }
@@ -230,11 +269,36 @@ class SessionController extends ChangeNotifier {
     monitoringRequested = false;
     await camera.stop();
     await native.setKeepScreenOn(false);
-    await native.stopAlarm();
     attention = AttentionSnapshot.initial(DateTime.now());
+    await _clearAlerts('monitoring stopped');
+    if (isSessionActive) await native.startForegroundService(camera: false);
+    notifyListeners();
+  }
+
+  /// Clears every drowsiness alert: engine state (persistence, cooldowns,
+  /// escalation), the UI alert state, the critical-to-SOS timer and the
+  /// native alarm. A running emergency countdown is NOT cancelled here: it has
+  /// its own "I'm OK" control and may concern an unresponsive driver.
+  Future<void> _clearAlerts(String why) async {
+    final hadAlert = alertState.activeAlert != DrowsinessLevel.normal;
+    drowsiness.reset();
     alertState = DrowsinessState.initial;
     _criticalSince = null;
-    if (isSessionActive) await native.startForegroundService(camera: false);
+    await native.stopAlarm();
+    if (hadAlert) diagLog.add('alerts cleared ($why)');
+  }
+
+  /// Diagnostic builds only: run the camera and tracker WITHOUT a driving
+  /// session, to verify on the device that no drowsiness alarm is raised
+  /// outside a session. No effect in production builds.
+  Future<void> debugStartCameraWithoutSession() async {
+    if (!kDiagnosticsBuild) return;
+    diagLog.add('test: camera without session (alerts must stay blocked)');
+    monitoringRequested = true;
+    tracker.reset();
+    drowsiness.reset();
+    liveChart.clear();
+    await camera.start(_settings.cameraLens);
     notifyListeners();
   }
 
@@ -299,8 +363,11 @@ class SessionController extends ChangeNotifier {
     final prev = alertState;
     final now = attention.time;
     final motion = currentMotion(now);
-    alertState = drowsiness.update(attention, motion: motion);
+    // Alerts are authorized only during a confirmed driving session. Face
+    // tracking itself keeps running for the monitoring screen.
+    alertState = drowsiness.update(attention, motion: motion, sessionActive: isSessionActive);
     if (motion != prev.motion) diagLog.add('motion: ${prev.motion.name} -> ${motion.name}');
+    if (alertState.gate != prev.gate) diagLog.add('alert gate: ${prev.gate.name} -> ${alertState.gate.name}');
     if (attention.tracking != prevTracking) diagLog.add('tracker: ${prevTracking.name} -> ${attention.tracking.name}');
     if (alertState.level != prev.level) {
       diagLog.add('engine: level ${prev.level.name} -> ${alertState.level.name} '
@@ -333,6 +400,12 @@ class SessionController extends ChangeNotifier {
     driving.onVibration(motion.vibrationStdDev, now);
     final st = driving.tick(now);
     unawaited(_handleDriving(st));
+    if (_settings.autoDetectDriving && _sensorsOn && !isSessionActive &&
+        (st.state == DrivingState.idle || st.state == DrivingState.ended) &&
+        (_lastVehicleActivityAt == null || now.difference(_lastVehicleActivityAt!) >= sensorIdleOff)) {
+      diagLog.add('sensors off: no vehicle activity for ${sensorIdleOff.inMinutes} min');
+      unawaited(_stopSensors());
+    }
 
     final c = crash.tick(now);
     if (c != null) unawaited(_handleCrash(c));
@@ -350,7 +423,16 @@ class SessionController extends ChangeNotifier {
   Future<void> _handleDriving(DrivingStatus st) async {
     final prevState = drivingStatus.state;
     drivingStatus = st;
+    if (prevState != st.state) {
+      diagLog.add('driving: ${prevState.name} -> ${st.state.name} evidence=${st.evidence.name} '
+          'progress=${(st.progress * 100).round()}% conf=${st.confidence.toStringAsFixed(2)}');
+    }
     if (st.event == DrivingEvent.started) {
+      // New session: fatigue evidence starts from zero. Nothing observed
+      // while parked or in a previous trip can contribute to an alert.
+      tracker.resetEvidence();
+      await _clearAlerts('session started');
+      diagLog.add('session started (${st.manual ? 'manual' : 'automatic'}), evidence reset');
       await _startTrip(st.manual);
       await native.setSessionActive(true);
       await native.startForegroundService(camera: isMonitoring);
@@ -360,12 +442,17 @@ class SessionController extends ChangeNotifier {
         await startMonitoring();
       }
     } else if (st.event == DrivingEvent.ended) {
+      diagLog.add('session ended');
+      await _clearAlerts('session ended');
+      tracker.resetEvidence();
       await _endTrip();
       await stopMonitoring();
       await native.setSessionActive(false);
       await native.stopForegroundService();
       if (!_settings.autoDetectDriving) await _stopSensors();
-    } else if (prevState != st.state && st.state == DrivingState.idle && !_settings.autoDetectDriving) {
+    } else if (prevState != st.state &&
+        (st.state == DrivingState.idle || st.state == DrivingState.ended) &&
+        !_settings.autoDetectDriving) {
       await _stopSensors();
     }
     notifyListeners();
@@ -514,6 +601,12 @@ class SessionController extends ChangeNotifier {
     await trips.updateTrip(done);
     currentTrip = null;
   }
+
+  /// Test hook: applies a driving status through the real session start/end
+  /// handling (evidence reset, alert clearing, trip recording), without
+  /// starting GPS or motion sensors.
+  @visibleForTesting
+  Future<void> debugApplyDriving(DrivingStatus st) => _handleDriving(st);
 
   /// Test/screenshot hook to publish externally-set state.
   @visibleForTesting

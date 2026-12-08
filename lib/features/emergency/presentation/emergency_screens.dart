@@ -11,14 +11,36 @@ import '../../../shared/widgets/illustrations.dart';
 import '../domain/emergency_models.dart';
 import '../domain/emergency_workflow.dart';
 
-String statusText(AppLocalizations l, ActionStatus s) => switch (s) {
+/// Which action a status belongs to: success and "needs user" mean
+/// different things for an SMS and for a call.
+enum ActionKind { generic, sms, call }
+
+String statusText(AppLocalizations l, ActionStatus s, {ActionKind kind = ActionKind.generic}) => switch (s) {
       ActionStatus.pending => l.statusPending,
       ActionStatus.inProgress => l.statusInProgress,
-      ActionStatus.success => l.statusSuccess,
+      ActionStatus.success => switch (kind) {
+          ActionKind.sms => l.smsAccepted, // radio accepted; delivery unknown
+          ActionKind.call => l.callInitiated, // dialing started; not answered
+          ActionKind.generic => l.statusSuccess,
+        },
       ActionStatus.failed => l.statusFailed,
       ActionStatus.unavailable => l.statusUnavailable,
-      ActionStatus.needsUser => l.statusNeedsUser,
+      ActionStatus.needsUser => switch (kind) {
+          ActionKind.sms => l.smsNeedsUser,
+          ActionKind.call => l.callDialer,
+          ActionKind.generic => l.statusNeedsUser,
+        },
       ActionStatus.skipped => l.statusSkipped,
+    };
+
+/// Headline and colour for a finished workflow.
+(String, Color) outcomeText(AppLocalizations l, EmergencyOutcome o) => switch (o) {
+      EmergencyOutcome.allSucceeded => (l.outcomeAllOk, AppColors.green),
+      EmergencyOutcome.partial => (l.outcomePartial, AppColors.amber),
+      EmergencyOutcome.failed => (l.outcomeFailed, AppColors.red),
+      EmergencyOutcome.noContacts => (l.outcomeNoContacts, AppColors.red),
+      EmergencyOutcome.awaitingUser => (l.outcomeAwaitingUser, AppColors.amber),
+      EmergencyOutcome.cancelled => (l.sosCancelled, AppColors.textMuted),
     };
 
 /// Crash confirmation: big countdown, "I'm OK" / "Request help".
@@ -128,7 +150,7 @@ class SosScreen extends StatelessWidget {
                   EmergencyPhase.locating => l.sosLocating,
                   EmergencyPhase.notifying => l.sosSending,
                   EmergencyPhase.calling => l.sosCalling,
-                  EmergencyPhase.completed => l.sosCompleted,
+                  EmergencyPhase.completed => outcomeText(l, em.outcome ?? EmergencyOutcome.failed).$1,
                   EmergencyPhase.cancelled => l.sosCancelled,
                   EmergencyPhase.idle => '',
                 };
@@ -140,7 +162,10 @@ class SosScreen extends StatelessWidget {
                   _ => loc != null ? ActionStatus.success : ActionStatus.failed,
                 };
                 final smsStatuses = em.results.map((r) => r.sms).toList();
-                final notifyStatus = _aggregate(smsStatuses, phase);
+                final (notifyStatus, notifyPartial) = _aggregate(smsStatuses, phase);
+                final statusColor = phase == EmergencyPhase.completed
+                    ? outcomeText(l, em.outcome ?? EmergencyOutcome.failed).$2
+                    : null;
                 final callStatus = em.results.isEmpty ? ActionStatus.skipped : em.results.first.call;
 
                 return ListView(padding: const EdgeInsets.symmetric(horizontal: 18), children: [
@@ -172,7 +197,7 @@ class SosScreen extends StatelessWidget {
                   const SizedBox(height: 16),
                   Text(status,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, height: 1.4)),
+                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, height: 1.4, color: statusColor)),
                   if (em.noContacts)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -182,13 +207,20 @@ class SosScreen extends StatelessWidget {
                   _MapPreview(loc: loc, tiles: sc.app.settings.loadMapTiles),
                   const SizedBox(height: 14),
                   _Step(label: l.sosStepLocation, status: locStatus, l: l),
-                  _Step(label: l.sosStepCall, status: callStatus, l: l),
-                  _Step(label: l.sosStepNotify, status: notifyStatus, l: l),
+                  _Step(label: l.sosStepCall, status: callStatus, l: l, kind: ActionKind.call),
+                  _Step(
+                    label: l.sosStepNotify,
+                    status: notifyStatus,
+                    l: l,
+                    kind: ActionKind.sms,
+                    textOverride: notifyPartial ? l.statusPartial : null,
+                  ),
                   if (em.results.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     for (final r in em.results) ...[
-                      _Detail(text: l.sosSmsTo(r.contact.name), status: r.sms, l: l),
-                      if (r.call != ActionStatus.skipped) _Detail(text: l.sosCallTo(r.contact.name), status: r.call, l: l),
+                      _Detail(text: l.sosSmsTo(r.contact.name), status: r.sms, l: l, kind: ActionKind.sms),
+                      if (r.call != ActionStatus.skipped)
+                        _Detail(text: l.sosCallTo(r.contact.name), status: r.call, l: l, kind: ActionKind.call),
                     ],
                   ],
                   const SizedBox(height: 16),
@@ -217,6 +249,12 @@ class SosScreen extends StatelessWidget {
                         em.dismiss();
                       },
                     ),
+                  if (callStatus == ActionStatus.success)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(l.sosCallNote,
+                          textAlign: TextAlign.center, style: TextStyle(color: AppColors.textFaint, fontSize: 12)),
+                    ),
                   if (phase != EmergencyPhase.countdown && smsStatuses.contains(ActionStatus.success))
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
@@ -233,29 +271,39 @@ class SosScreen extends StatelessWidget {
     );
   }
 
-  static ActionStatus _aggregate(List<ActionStatus> l, EmergencyPhase p) {
+  /// Aggregate SMS status; the flag marks a mix of successes and failures
+  /// (shown as "partial", never as success).
+  static (ActionStatus, bool) _aggregate(List<ActionStatus> l, EmergencyPhase p) {
     if (l.isEmpty) {
-      return p == EmergencyPhase.countdown || p == EmergencyPhase.locating ? ActionStatus.pending : ActionStatus.skipped;
+      return (
+        p == EmergencyPhase.countdown || p == EmergencyPhase.locating ? ActionStatus.pending : ActionStatus.skipped,
+        false
+      );
     }
-    if (l.contains(ActionStatus.inProgress)) return ActionStatus.inProgress;
-    if (l.every((s) => s == ActionStatus.success)) return ActionStatus.success;
-    if (l.contains(ActionStatus.needsUser)) return ActionStatus.needsUser;
-    if (l.contains(ActionStatus.pending)) return ActionStatus.pending;
-    if (l.any((s) => s == ActionStatus.success)) return ActionStatus.failed; // partial
-    return l.first;
+    if (l.contains(ActionStatus.inProgress)) return (ActionStatus.inProgress, false);
+    if (l.every((s) => s == ActionStatus.success)) return (ActionStatus.success, false);
+    if (l.contains(ActionStatus.pending)) return (ActionStatus.pending, false);
+    final anyOk = l.contains(ActionStatus.success);
+    final anyBad = l.any((s) => s == ActionStatus.failed || s == ActionStatus.unavailable || s == ActionStatus.skipped);
+    if (anyOk && anyBad) return (ActionStatus.failed, true);
+    if (l.contains(ActionStatus.needsUser)) return (ActionStatus.needsUser, anyOk);
+    return (l.firstWhere((s) => s != ActionStatus.success, orElse: () => l.first), false);
   }
 }
 
 class _Step extends StatelessWidget {
-  const _Step({required this.label, required this.status, required this.l});
+  const _Step({required this.label, required this.status, required this.l, this.kind = ActionKind.generic, this.textOverride});
   final String label;
   final ActionStatus status;
   final AppLocalizations l;
+  final ActionKind kind;
+  final String? textOverride;
 
   @override
   Widget build(BuildContext context) {
     final (icon, color) = switch (status) {
       ActionStatus.success => (Icons.check_circle_rounded, AppColors.green),
+      ActionStatus.failed when textOverride != null => (Icons.error_outline_rounded, AppColors.amber),
       ActionStatus.failed => (Icons.cancel_rounded, AppColors.red),
       ActionStatus.inProgress => (Icons.sync_rounded, AppColors.cyan),
       ActionStatus.needsUser => (Icons.touch_app_rounded, AppColors.amber),
@@ -263,15 +311,16 @@ class _Step extends StatelessWidget {
       ActionStatus.skipped => (Icons.remove_circle_outline_rounded, AppColors.textFaint),
       ActionStatus.pending => (Icons.radio_button_unchecked_rounded, AppColors.textMuted),
     };
+    final text = textOverride ?? statusText(l, status, kind: kind);
     return Semantics(
-      label: '$label: ${statusText(l, status)}',
+      label: '$label: $text',
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(children: [
           Icon(icon, color: color, size: 28),
           const SizedBox(width: 12),
           Expanded(child: Text(label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
-          Text(statusText(l, status), style: TextStyle(color: color, fontSize: 13)),
+          Flexible(child: Text(text, textAlign: TextAlign.end, style: TextStyle(color: color, fontSize: 13))),
         ]),
       ),
     );
@@ -279,16 +328,19 @@ class _Step extends StatelessWidget {
 }
 
 class _Detail extends StatelessWidget {
-  const _Detail({required this.text, required this.status, required this.l});
+  const _Detail({required this.text, required this.status, required this.l, required this.kind});
   final String text;
   final ActionStatus status;
   final AppLocalizations l;
+  final ActionKind kind;
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsetsDirectional.only(start: 40, top: 2, bottom: 2),
         child: Row(children: [
           Expanded(child: Text(text, style: TextStyle(color: AppColors.textMuted, fontSize: 13))),
-          Text(statusText(l, status), style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+          Flexible(
+              child: Text(statusText(l, status, kind: kind),
+                  textAlign: TextAlign.end, style: TextStyle(color: AppColors.textMuted, fontSize: 12))),
         ]),
       );
 }

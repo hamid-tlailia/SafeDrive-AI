@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Scrollable;
 import 'package:safedrive_ai/app.dart';
 import 'package:safedrive_ai/core/diagnostics/diag_log.dart';
 import 'package:safedrive_ai/core/platform/native_bridge.dart';
@@ -10,6 +11,7 @@ import 'package:safedrive_ai/core/services/motion_service.dart';
 import 'package:safedrive_ai/core/services/session_controller.dart';
 import 'package:safedrive_ai/features/driver_monitoring/data/camera_face_analyzer.dart';
 import 'package:safedrive_ai/features/driver_monitoring/domain/face_metrics.dart';
+import 'package:safedrive_ai/features/driving_detection/domain/driving_detector.dart';
 import 'package:safedrive_ai/features/drowsiness/domain/drowsiness_engine.dart';
 import 'package:safedrive_ai/features/drowsiness/presentation/alert_screens.dart';
 import 'package:safedrive_ai/features/emergency/data/contacts_repository.dart';
@@ -102,9 +104,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(gw.sent, ['+97455550001']);
     expect(em.phase, EmergencyPhase.completed);
-    expect(find.text('اكتملت عملية الطوارئ'), findsOneWidget);
+    expect(em.outcome, EmergencyOutcome.allSucceeded);
+    expect(find.text('تمت جميع الإجراءات المطلوبة'), findsOneWidget);
+    expect(find.text('بدأ الاتصال (لا يعني الرد)'), findsWidgets);
     // Location was unavailable: the UI must say so, not show success.
     expect(find.text('الموقع غير متاح'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('إغلاق'), 200, scrollable: find.byType(Scrollable).last);
     await tester.tap(find.text('إغلاق'));
     await tester.pump(const Duration(seconds: 1));
   });
@@ -126,7 +131,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('eyes closed > 2 s: samples reach engine, native alarm and critical overlay', (tester) async {
+  testWidgets('eyes closed > 2 s in a session: samples reach engine, native alarm and critical overlay', (tester) async {
     final calls = <MethodCall>[];
     const ch = MethodChannel('qa.safedrive/native');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, (c) async {
@@ -150,6 +155,9 @@ void main() {
     }
     expect(s.attention.isTracking, isTrue);
     expect(find.byType(CriticalAlertScreen), findsNothing);
+    // Alerts require a confirmed driving session (manual start here).
+    await tester.runAsync(() => s.debugApplyDriving(const DrivingStatus(
+        state: DrivingState.driving, confidence: 1, manual: true, event: DrivingEvent.started)));
     for (final end = ms + 2300; ms < end; ms += 83) {
       feed(f(ms, 0.04));
     }

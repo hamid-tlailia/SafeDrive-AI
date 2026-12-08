@@ -70,7 +70,20 @@ class MonitoringScreen extends StatelessWidget {
                       child: StatusChip(label: chipText, color: chipColor, icon: chipIcon),
                     ),
                   ),
-                  if (tracking && s.alertState.motion == MotionContext.stationary)
+                  if (cam.state == CameraState.running && !s.isSessionActive)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        children: [
+                          Icon(Icons.notifications_paused_rounded, color: AppColors.textMuted, size: 18),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(l.monAlertsNeedTrip, style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (tracking && s.isSessionActive && s.alertState.motion == MotionContext.stationary)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Row(

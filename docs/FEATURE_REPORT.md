@@ -1,5 +1,9 @@
 # SafeDrive AI: Feature & Security Report
 
+> **v1.3.0 update:** drowsiness alerts now require a driving session; new driving detector
+> (speed mandatory), emergency outcome reporting. See `docs/ENGINEERING_AUDIT.md §12` for the current
+> PASS / FAIL / NOT TESTED table.
+
 > **v1.1.0 update:** the v1.0.0 eye-closure detection **FAILED** on the Galaxy S25 Ultra
 > (no frame ever reached the tracker). Root causes, fixes, and the current
 > PASS / FAIL / NOT TESTED table are in `docs/ENGINEERING_AUDIT.md`, which supersedes the

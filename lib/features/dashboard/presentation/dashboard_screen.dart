@@ -30,53 +30,77 @@ class DashboardScreen extends StatelessWidget {
         final tracking = s.attention.tracking;
         final alert = s.alertState.activeAlert;
 
-        // Ring colour/status reflect real state only.
+        // Ring colour/status reflect real state only. Verification progress
+        // and evidence strength are shown separately; a candidate is never
+        // presented as confirmed driving.
+        final ds = s.drivingStatus;
         Color ring = AppColors.textFaint;
-        String title = l.dashNotDriving;
+        String title = l.drvIdle;
         String subtitle = s.settings.autoDetectDriving ? l.dashWaitingDrive : l.autoDetectOff;
-        if (s.drivingStatus.state == DrivingState.candidate) {
-          ring = AppColors.blue;
-          title = l.dashDetecting;
-          subtitle = '${(s.drivingStatus.confidence * 100).round()}%';
-        } else if (active) {
-          title = l.dashDrivingNow;
-          if (s.drivingStatus.state == DrivingState.stopping) {
-            ring = AppColors.blue;
-            subtitle = l.dashStopped;
-          } else if (alert == DrowsinessLevel.critical) {
-            ring = AppColors.red;
-            subtitle = l.dashAttentionLow;
-          } else if (alert == DrowsinessLevel.early) {
-            ring = AppColors.orange;
-            subtitle = l.dashAttentionLow;
-          } else if (cam == CameraState.running && tracking == TrackingStatus.ok) {
-            ring = AppColors.turquoise;
-            subtitle = l.dashSafeDriving;
-          } else {
-            ring = AppColors.cyan;
-            subtitle = switch (cam) {
-              CameraState.running =>
-                tracking == TrackingStatus.notStarted ? l.monCalibrating : l.monTrackingUnavailable,
+        String monitoringSubtitle() => switch (cam) {
+              CameraState.running => switch (tracking) {
+                  TrackingStatus.ok => l.dashSafeDriving,
+                  TrackingStatus.notStarted => l.monCalibrating,
+                  _ => l.monTrackingUnavailable,
+                },
+              CameraState.starting => l.monCamStarting,
               CameraState.error || CameraState.noCamera || CameraState.permissionDenied => l.monCameraError,
               _ => l.monCameraOff,
             };
-          }
+        switch (ds.state) {
+          case DrivingState.idle:
+            break;
+          case DrivingState.ended:
+            title = l.drvEnded;
+          case DrivingState.candidate:
+            ring = AppColors.blue;
+            title = l.drvVerifying;
+            subtitle = switch (ds.evidence) {
+              DrivingEvidence.vehicleActivityOnly => l.drvWaitingSpeed,
+              DrivingEvidence.blockedByFootOrBike => l.drvBlockedFoot,
+              _ => '${l.drvProgress('${(ds.progress * 100).floor().clamp(0, 99)}')}\n'
+                  '${ds.confidence >= 0.75 ? l.drvEvidenceHigh : ds.confidence >= 0.4 ? l.drvEvidenceMedium : l.drvEvidenceLow}',
+            };
+          case DrivingState.stopping:
+            ring = AppColors.blue;
+            title = l.drvStopped;
+            subtitle = alert != DrowsinessLevel.normal ? l.dashAttentionLow : l.drvSessionContinues;
+            if (alert == DrowsinessLevel.critical) ring = AppColors.red;
+            if (alert == DrowsinessLevel.early) ring = AppColors.orange;
+          case DrivingState.driving:
+            title = ds.manual ? l.drvManual : l.drvConfirmed;
+            if (alert == DrowsinessLevel.critical) {
+              ring = AppColors.red;
+              subtitle = l.dashAttentionLow;
+            } else if (alert == DrowsinessLevel.early) {
+              ring = AppColors.orange;
+              subtitle = l.dashAttentionLow;
+            } else if (cam == CameraState.running && tracking == TrackingStatus.ok) {
+              ring = AppColors.turquoise;
+              subtitle = l.dashSafeDriving;
+            } else {
+              ring = AppColors.cyan;
+              subtitle = monitoringSubtitle();
+            }
         }
 
         final hasContacts = sc.app.contacts.isNotEmpty;
         final gps = s.gpsAvailable && s.location.hasFix;
+        // Monitoring tile: camera and tracking state, and whether alerts are
+        // live (only during a confirmed session).
         final monValue = switch (cam) {
           CameraState.running => switch (tracking) {
-            TrackingStatus.ok => l.tileMonitoringActive,
-            TrackingStatus.notStarted => l.monCalibrating,
-            TrackingStatus.lowQuality => l.monLowQuality,
-            TrackingStatus.noFace => l.tileMonitoringNoFace,
-          },
+              TrackingStatus.ok => active ? l.tileMonitoringActive : l.tileFaceNoTrip,
+              TrackingStatus.notStarted => l.monCamActive,
+              TrackingStatus.lowQuality => l.monTrackingUnavailable,
+              TrackingStatus.noFace => l.tileMonitoringNoFace,
+            },
+          CameraState.starting => l.monCamStarting,
           CameraState.error || CameraState.noCamera || CameraState.permissionDenied => l.monCameraError,
           _ => l.tileMonitoringOff,
         };
         final monColor = cam == CameraState.running
-            ? (tracking == TrackingStatus.ok ? AppColors.green : AppColors.orange)
+            ? (tracking == TrackingStatus.ok ? (active ? AppColors.green : AppColors.cyan) : AppColors.orange)
             : (cam == CameraState.error ? AppColors.red : AppColors.textFaint);
 
         return LayoutBuilder(
@@ -177,16 +201,25 @@ class DashboardScreen extends StatelessWidget {
                                           child: Column(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Icon(
-                                                Icons.directions_car_rounded,
-                                                size: 50,
-                                                color: Colors.white.withValues(alpha: 0.95),
-                                              ),
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                title,
-                                                textAlign: TextAlign.center,
-                                                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                                              // While verifying, the two-line progress text
+                                              // needs the room: no icon.
+                                              if (ds.state != DrivingState.candidate) ...[
+                                                Icon(
+                                                  Icons.directions_car_rounded,
+                                                  size: 40,
+                                                  color: Colors.white.withValues(alpha: 0.95),
+                                                ),
+                                                const SizedBox(height: 4),
+                                              ],
+                                              Padding(
+                                                padding: const EdgeInsets.symmetric(horizontal: 18),
+                                                child: Text(
+                                                  title,
+                                                  textAlign: TextAlign.center,
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, height: 1.15),
+                                                ),
                                               ),
                                               Padding(
                                                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -195,7 +228,8 @@ class DashboardScreen extends StatelessWidget {
                                                   textAlign: TextAlign.center,
                                                   maxLines: 2,
                                                   style: TextStyle(
-                                                    fontSize: 15,
+                                                    fontSize: 14,
+                                                    height: 1.25,
                                                     fontWeight: FontWeight.w600,
                                                     color: ring,
                                                   ),

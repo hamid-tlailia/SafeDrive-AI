@@ -11,9 +11,9 @@ Arabic-first (RTL) with English localisation. Initially intended for personal us
 
 | Area | What it does |
 |---|---|
-| Driving detection | Fuses Google activity recognition (IN_VEHICLE), GPS speed (accuracy-filtered) and vibration. Persistence + hysteresis, so a single reading never starts or ends a trip. Manual start/stop fallback. |
+| Driving detection | State machine IDLE → CANDIDATE → DRIVING ⇄ STOPPING → ENDED. **GPS speed is mandatory** (accuracy ≤ 3 m/s, fresh ≤ 5 s): IN_VEHICLE (≥ 60 %) + ≥ 15 km/h for 30 s, or speed alone ≥ 25 km/h for 60 s. IN_VEHICLE + vibration alone never starts a trip; recent walking/running/cycling blocks a start below 35 km/h. Traffic lights/jams keep the trip (stopping state); it ends after 5 min stopped (15 min if still IN_VEHICLE), 45 s walking, or 10 min GPS loss without vehicle activity. Manual start/stop is an explicit override. Cannot tell driver from passenger. |
 | Driver monitoring | Front camera + **Google ML Kit Face Detection on-device**: Eye Aspect Ratio (contours) + eye-open probability, blinks, closure duration, PERCLOS (60 s), yawns (mouth aspect ratio), head nods / head-down, looking away, tracking quality. Explicit "tracking unavailable" state. |
-| Drowsiness engine | Three levels. **Orange needs accumulated evidence** (repeated long closures within 5 min, PERCLOS, yawns, nods); a single closure never alarms. **Red** for a ≥2 s closure/head-down while moving, or when motion is unknown (fail-safe), plus severe PERCLOS/nods in any context. GPS motion context. Configurable sensitivity. |
+| Drowsiness engine | **Alerts only inside a driving session** (auto-confirmed or manual): outside a session the engine is reset and no alert is possible; evidence is reset at the start and end of every session. Three levels. **Orange needs accumulated evidence** (repeated long closures within 5 min, PERCLOS, yawns, nods); a single closure never alarms. **Red** for a ≥2 s closure/head-down while moving, or when motion is unknown (fail-safe), plus severe PERCLOS/nods in any context. GPS motion context. Configurable sensitivity. |
 | Alerts | Native generated tones on the **alarm** stream + vibration (Kotlin `AudioTrack`, Swift `AVAudioPlayer`). No audio assets. |
 | Crash detection | Multi-stage: impact spike → drop (free-fall) rejection → speed-before / speed-after → rotation and post-impact stillness → confidence score. Only produces a *candidate* for the user to confirm. |
 | Emergency (SOS) | Encrypted emergency contacts (max 5, priority order), configurable countdown, message template + Google Maps link + accuracy + timestamp. Android: real SMS via `SmsManager` with per-part "sent" result; automatic call to the primary personal contact. The emergency number (default 999) is always opened in the dialer for your confirmation. |
@@ -109,8 +109,8 @@ stop the monitoring service.
 ## Validation status
 
 **Partially validated on a Galaxy S25 Ultra.** With v1.1.0 the camera/ML Kit pipeline passed, and
-the user confirmed the eye-closure alert screen and alarm sound. v1.2.0 changes the alert policy and
-adds the profile, contact picker, floating controls and light theme; these are **not yet tested on the
-device**. See `docs/TESTING.md §2b` and `docs/ENGINEERING_AUDIT.md §11`.
+the user confirmed the eye-closure alert screen and alarm sound. v1.2.0 and **v1.3.0** (driving-session
+gate, new driving detector, emergency outcome reporting) pass all automated tests but are **not yet
+tested on the device**. See `docs/TESTING.md §2c` and `docs/ENGINEERING_AUDIT.md §12`.
 
 See `docs/TESTING.md` for the device test plan and `docs/FEATURE_REPORT.md` for implementation status.

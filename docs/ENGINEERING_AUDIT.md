@@ -278,3 +278,89 @@ Modified:
 - Floating controls: `glow_widgets.dart`, `dashboard_screen.dart`, `monitoring_screen.dart`
 - l10n ARB files, `pubspec.yaml`, `app_info.dart` (1.2.0+3), docs
 
+
+
+## 12. v1.3.0: driving-session gate (focused engineering correction)
+
+### 12.1 Root causes of drowsiness alarms outside a drive
+1. `SessionController._onFaceSample` fed every camera sample to the drowsiness engine with **no session
+   check**: opening Monitoring while parked was enough to arm alerts.
+2. Motion `unknown` (no GPS fix, indoors) was treated as **moving** (fail-safe), so a parked closure
+   could go red.
+3. Fatigue evidence (long closures, PERCLOS window, yawns, nods) **persisted** across parked time and
+   across sessions; parked closures counted toward the next orange.
+4. `stopMonitoring` cleared the UI alert but **not the engine**; a stale critical state kept escalating
+   and could restart the alarm.
+5. `DrivingDetector` could confirm driving from IN_VEHICLE (score 0.55) + vibration (0.1) ≥ 0.6 with
+   **no speed at all**: sitting in a stationary car with the engine running could start a trip.
+
+### 12.2 New logic
+- **Separation**: face monitoring (camera) ≠ vehicle motion (GPS MotionContext) ≠ driving session
+  (`DrivingStatus.isDriving`: driving or stopping, auto or manual) ≠ alert authorization (`AlertGate`).
+- **Gate** (`DrowsinessEngine.update(s, sessionActive:)`): no session → engine `reset()` and
+  `gate = noSession`, level normal (or unavailable if no face). Session + no tracking →
+  `trackingUnavailable` (never drowsiness). Session + tracking → `authorized`. Sensitivity presets only
+  change thresholds after the gate.
+- **Evidence reset**: `AttentionTracker.resetEvidence()` + engine reset at session start and end
+  (EAR baseline and calibrated pose are kept). Session end also stops the alarm and clears the overlay
+  (`_clearAlerts`); a running emergency countdown is not cancelled by it.
+- **Policy inside a session** (thresholds unchanged): orange = repeated closures, PERCLOS with
+  coverage, yawns, nods, combined indicators. Red = prolonged closure / head-down ≥ 2 s while moving or
+  motion unknown, or severe combined evidence. Stationary inside a session (lights): no red for a single
+  closure; closures still count toward orange. Wording says "eye closure", not a medical diagnosis.
+- **Driving detector**: IDLE → CANDIDATE → DRIVING ⇄ STOPPING → ENDED (held 60 s, then IDLE).
+  Start needs fresh accurate GPS speed (accuracy ≤ 3 m/s, age ≤ 5 s): IN_VEHICLE ≥ 60 % and ≥ 15 km/h
+  for 30 s of evidence, or speed only ≥ 25 km/h for 60 s. Evidence gaps ≤ 10 s tolerated, but gap time
+  does not count. Walking/running/cycling in the recent past blocks starts below 35 km/h. Vibration is
+  diagnostic only. Stop < 6 km/h → STOPPING; resume ≥ 10 km/h. End: 300 s stopped (900 s if still
+  IN_VEHICLE: jam), 45 s walking, or 600 s GPS lost without vehicle activity (tunnel tolerated).
+  Manual trips end only manually; a manual stop suppresses auto-restart until 60 s stationary.
+  Progress capped at 99 % while CANDIDATE; confidence shown separately (low/medium/high).
+- **Limitation**: driver vs passenger (bus, taxi, passenger seat) cannot be distinguished by phone
+  sensors. A passenger with the app open will get a trip; the alerts then depend on the camera seeing a
+  face with eyes closed.
+- **Emergency outcome**: `EmergencyOutcome {allSucceeded, partial, failed, cancelled, awaitingUser}`
+  computed over required actions (each contact's SMS + primary call if enabled). SMS success means
+  "accepted by the phone", call success means "call started (not answered)". 999 is dialer-only.
+  Cancelling marks remaining actions as skipped.
+- **Robustness**: GPS plugin errors no longer abort a manual trip; GPS/motion sensors switch off after
+  5 min idle without vehicle activity; unexpected camera errors become an explicit error state.
+
+### 12.3 P6 review
+| Item | Result |
+|---|---|
+| Permissions | Unchanged from 1.2.0 (16 entries, aapt2 diff identical). No new permission. |
+| Foreground service | Type-specific permission checks; background-start refusal is caught and logged. |
+| Samsung battery | No in-app battery-optimization prompt; documented as a recommendation (TESTING §3). |
+| Camera recovery | Unexpected errors caught → error state → "tracking unavailable", never drowsiness. |
+| GPS loss | Trip kept (STOPPING / tolerance); ends only after 10 min without vehicle activity. |
+| Alarm recovery | Session end / stop monitoring stops the alarm and resets the engine. |
+| Emergency cancel | Remaining actions marked skipped; outcome `cancelled`. |
+| Sensitive data | Diagnostic report has speed/accuracy but **no coordinates**; no contacts, no tokens. |
+| SQLCipher | **Prepared, not implemented.** Needs replacing `sqflite` with `sqflite_sqlcipher` (native dependency), key in Keystore, a copy-encrypt-verify-swap migration with rollback, and on-device verification. Not done blind to avoid risking trip history. |
+
+### 12.4 Tests (all automated, 163 passing; `flutter analyze` clean)
+| Brief # | Test file |
+|---|---|
+| 1, 4 | `test/widget/session_gate_test.dart`, `test/unit/eye_closure_scenarios_test.dart` (driving-session gate) |
+| 2 parked closures not accumulated | both files above |
+| 3, 5, 9 session end clears alert/alarm/overlay | `session_gate_test.dart` |
+| 6, 7, 8 policy / presets cannot bypass | `eye_closure_scenarios_test.dart` |
+| 10 new session fresh evidence | `session_gate_test.dart` |
+| 11 camera loss ≠ drowsiness | `session_gate_test.dart` |
+| 12 partial emergency UI, 13 no contacts, 14 candidate never "confirmed" | `test/widget/status_truth_test.dart` |
+| Driving scenarios (walk, run, stationary car, IN_VEHICLE+vibration regression, bus, lights, jam, tunnel, parking, activity loss) | `test/unit/driving_detection_scenarios_test.dart` (16) |
+| Emergency outcome matrix | `test/unit/emergency_outcome_test.dart` (11) |
+| End-to-end SOS | `test/widget/alert_flow_test.dart` |
+
+### 12.5 Status
+| Feature | Status |
+|---|---|
+| Camera + ML Kit pipeline, alert screen + alarm sound | **PASS** (device, v1.1.0, user report) |
+| No alert without a session | NOT TESTED on device (PASS automated) |
+| Prolonged closure → red in a confirmed session | NOT TESTED on device (PASS automated) |
+| Auto driving detection (new state machine) | NOT TESTED on device |
+| Evidence reset / alert clearing on session end | NOT TESTED on device (PASS automated) |
+| Emergency outcome wording | NOT TESTED on device (PASS automated) |
+| SQLCipher encryption of trips | NOT IMPLEMENTED (prepared) |
+| iOS | NOT TESTED |

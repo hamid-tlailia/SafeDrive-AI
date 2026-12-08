@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safedrive_ai/features/driver_monitoring/domain/attention_tracker.dart';
 import 'package:safedrive_ai/features/driver_monitoring/domain/face_metrics.dart';
+import 'package:safedrive_ai/features/drowsiness/domain/drowsiness_config.dart';
 import 'package:safedrive_ai/features/drowsiness/domain/drowsiness_engine.dart';
 import 'package:safedrive_ai/features/drowsiness/domain/motion_context.dart';
 
@@ -42,8 +43,13 @@ FaceSample face(
 FaceSample shutEyesContourLag(DateTime t) => face(t, left: 0.04, right: 0.06, ear: 0.21);
 
 class Run {
-  Run({this.motion = MotionContext.unknown}) : tracker = AttentionTracker(), engine = DrowsinessEngine();
+  Run({this.motion = MotionContext.unknown, this.session = true})
+      : tracker = AttentionTracker(),
+        engine = DrowsinessEngine();
   MotionContext motion;
+
+  /// Confirmed driving session (automatic or manual).
+  bool session;
   final AttentionTracker tracker;
   final DrowsinessEngine engine;
   final levels = <DrowsinessLevel>[];
@@ -57,7 +63,7 @@ class Run {
     for (var i = 0; i < n; i++) {
       final t = t0.add(Duration(milliseconds: (sec * 1000).round()));
       snap = tracker.add(f(t));
-      state = engine.update(snap, motion: motion);
+      state = engine.update(snap, motion: motion, sessionActive: session);
       levels.add(state.level);
       if (state.newAlert) raised.add(state.activeAlert);
       sec += 1 / fps;
@@ -233,4 +239,83 @@ void main() {
     }
     expect(r.raised, contains(DrowsinessLevel.early));
   });
+
+  group('driving-session gate', () {
+    test('7: one isolated 3 s closure while parked, no session: no warning', () {
+      final r = Run(session: false, motion: MotionContext.stationary)..play(30, (t) => face(t));
+      r.play(3.1, closed);
+      r.play(2, (t) => face(t));
+      expect(r.raised, isEmpty);
+      expect(r.state.gate, AlertGate.noSession);
+    });
+
+    test('4: GPS unknown and no session: long, repeated closures never alarm', () {
+      final r = Run(session: false)..play(30, (t) => face(t));
+      for (var i = 0; i < 5; i++) {
+        r.play(3.1, closed);
+        r.play(5, (t) => face(t));
+      }
+      expect(r.raised, isEmpty);
+      expect(r.levels.where((l) => l == DrowsinessLevel.critical || l == DrowsinessLevel.early), isEmpty);
+    });
+
+    for (final sens in Sensitivity.values) {
+      test('no sensitivity preset bypasses the gate (${sens.name})', () {
+        final r = Run(session: false)..play(30, (t) => face(t));
+        r.tracker.config = DrowsinessConfig.forSensitivity(sens);
+        r.engine.config = DrowsinessConfig.forSensitivity(sens);
+        r.play(4, closed);
+        r.play(2, (t) => face(t, pitch: -30));
+        r.play(4, (t) => face(t, pitch: -30));
+        expect(r.raised, isEmpty);
+      });
+    }
+
+    test('2: stationary inside a confirmed session (traffic light): documented policy', () {
+      // One 3 s closure: no immediate alarm (vehicle confirmed stopped)...
+      final r = Run(motion: MotionContext.stationary)..play(30, (t) => face(t));
+      r.play(3.1, closed);
+      r.play(2, (t) => face(t));
+      expect(r.raised, isEmpty);
+      // ...but it is fatigue evidence: a second one => early warning.
+      r.play(1.5, closed);
+      r.play(1, (t) => face(t));
+      expect(r.raised, [DrowsinessLevel.early]);
+    });
+
+    test('5: GPS unknown inside a confirmed session: fail-safe critical', () {
+      final r = Run(motion: MotionContext.unknown, session: true)..play(30, (t) => face(t));
+      r.play(2.2, closed);
+      expect(r.raised, [DrowsinessLevel.critical]);
+    });
+
+    test('6: natural blinking while driving never raises a critical warning', () {
+      final r = Run(motion: MotionContext.moving);
+      r.play(300, blinking(r));
+      expect(r.raised, isEmpty);
+    });
+
+    test('8: repeated 1.3 s closures while driving => early warning (possible fatigue)', () {
+      final r = Run(motion: MotionContext.moving)..play(30, (t) => face(t));
+      r.play(1.3, closed);
+      r.play(40, (t) => face(t));
+      r.play(1.3, closed);
+      r.play(1, (t) => face(t));
+      expect(r.raised, [DrowsinessLevel.early]);
+      expect(r.state.reasons, {DrowsinessReason.repeatedClosures});
+    });
+
+    test('session ending mid-alert clears the engine (no stale critical)', () {
+      final r = Run(motion: MotionContext.moving)..play(30, (t) => face(t));
+      r.play(2.2, closed);
+      expect(r.state.activeAlert, DrowsinessLevel.critical);
+      r.session = false;
+      r.play(0.1, closed);
+      expect(r.state.activeAlert, DrowsinessLevel.normal);
+      r.session = true;
+      r.play(1, (t) => face(t));
+      expect(r.state.activeAlert, DrowsinessLevel.normal, reason: 'nothing carried over');
+    });
+  });
 }
+

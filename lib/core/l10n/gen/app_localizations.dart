@@ -1768,6 +1768,174 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'فاتح'**
   String get genThemeLight;
+
+  /// No description provided for @drvIdle.
+  ///
+  /// In ar, this message translates to:
+  /// **'غير نشط'**
+  String get drvIdle;
+
+  /// No description provided for @drvVerifying.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ التحقق من وجود مركبة'**
+  String get drvVerifying;
+
+  /// No description provided for @drvConfirmed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم تأكيد القيادة'**
+  String get drvConfirmed;
+
+  /// No description provided for @drvManual.
+  ///
+  /// In ar, this message translates to:
+  /// **'رحلة يدوية'**
+  String get drvManual;
+
+  /// No description provided for @drvStopped.
+  ///
+  /// In ar, this message translates to:
+  /// **'توقف مؤقت'**
+  String get drvStopped;
+
+  /// No description provided for @drvEnded.
+  ///
+  /// In ar, this message translates to:
+  /// **'انتهت الرحلة'**
+  String get drvEnded;
+
+  /// No description provided for @drvProgress.
+  ///
+  /// In ar, this message translates to:
+  /// **'التحقق {p}٪'**
+  String drvProgress(Object p);
+
+  /// No description provided for @drvEvidenceLow.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأدلة: ضعيفة'**
+  String get drvEvidenceLow;
+
+  /// No description provided for @drvEvidenceMedium.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأدلة: متوسطة'**
+  String get drvEvidenceMedium;
+
+  /// No description provided for @drvEvidenceHigh.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأدلة: قوية'**
+  String get drvEvidenceHigh;
+
+  /// No description provided for @drvWaitingSpeed.
+  ///
+  /// In ar, this message translates to:
+  /// **'بانتظار سرعة GPS موثوقة'**
+  String get drvWaitingSpeed;
+
+  /// No description provided for @drvBlockedFoot.
+  ///
+  /// In ar, this message translates to:
+  /// **'رُصد مشي أو دراجة'**
+  String get drvBlockedFoot;
+
+  /// No description provided for @drvSessionContinues.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرحلة مستمرة'**
+  String get drvSessionContinues;
+
+  /// No description provided for @monCamStarting.
+  ///
+  /// In ar, this message translates to:
+  /// **'جارٍ التشغيل'**
+  String get monCamStarting;
+
+  /// No description provided for @monCamActive.
+  ///
+  /// In ar, this message translates to:
+  /// **'الكاميرا تعمل'**
+  String get monCamActive;
+
+  /// No description provided for @tileFaceNoTrip.
+  ///
+  /// In ar, this message translates to:
+  /// **'وجه مرصود · بلا رحلة'**
+  String get tileFaceNoTrip;
+
+  /// No description provided for @monAlertsNeedTrip.
+  ///
+  /// In ar, this message translates to:
+  /// **'تنبيهات النعاس تعمل فقط أثناء رحلة مؤكدة.'**
+  String get monAlertsNeedTrip;
+
+  /// No description provided for @smsAccepted.
+  ///
+  /// In ar, this message translates to:
+  /// **'قبلها نظام الهاتف'**
+  String get smsAccepted;
+
+  /// No description provided for @smsNeedsUser.
+  ///
+  /// In ar, this message translates to:
+  /// **'اضغط إرسال في الرسائل'**
+  String get smsNeedsUser;
+
+  /// No description provided for @callInitiated.
+  ///
+  /// In ar, this message translates to:
+  /// **'بدأ الاتصال (لا يعني الرد)'**
+  String get callInitiated;
+
+  /// No description provided for @callDialer.
+  ///
+  /// In ar, this message translates to:
+  /// **'فُتح الاتصال: اضغط اتصال'**
+  String get callDialer;
+
+  /// No description provided for @outcomeAllOk.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمت جميع الإجراءات المطلوبة'**
+  String get outcomeAllOk;
+
+  /// No description provided for @outcomePartial.
+  ///
+  /// In ar, this message translates to:
+  /// **'اكتملت بعض الإجراءات فقط'**
+  String get outcomePartial;
+
+  /// No description provided for @outcomeFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'فشلت إجراءات الطوارئ'**
+  String get outcomeFailed;
+
+  /// No description provided for @outcomeNoContacts.
+  ///
+  /// In ar, this message translates to:
+  /// **'لم يُرسل شيء: لا توجد جهات اتصال طوارئ'**
+  String get outcomeNoContacts;
+
+  /// No description provided for @outcomeAwaitingUser.
+  ///
+  /// In ar, this message translates to:
+  /// **'بانتظار إجراء منك لإكمال الإرسال'**
+  String get outcomeAwaitingUser;
+
+  /// No description provided for @statusPartial.
+  ///
+  /// In ar, this message translates to:
+  /// **'جزئي'**
+  String get statusPartial;
+
+  /// No description provided for @sosCallNote.
+  ///
+  /// In ar, this message translates to:
+  /// **'بدء الاتصال لا يعني أن أحداً أجاب.'**
+  String get sosCallNote;
 }
 
 class _AppLocalizationsDelegate

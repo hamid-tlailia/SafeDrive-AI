@@ -186,6 +186,13 @@ class CameraFaceAnalyzer extends ChangeNotifier {
       errorCode = e.code;
       _recordError('start PlatformException ${e.code}: ${e.message}');
       await _disposeController();
+    } catch (e) {
+      // Any other failure: report "camera unavailable" rather than letting
+      // the error abort the session start that requested the camera.
+      state = CameraState.error;
+      errorCode = 'unexpected';
+      _recordError('start error: $e');
+      await _disposeController();
     }
     notifyListeners();
   }

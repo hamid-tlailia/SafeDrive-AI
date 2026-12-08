@@ -17,7 +17,7 @@ void main() {
   test('vehicle activity + speed sustained starts a trip', () {
     final d = DrivingDetector();
     DrivingStatus? started;
-    for (var i = 0; i <= 25; i++) {
+    for (var i = 0; i <= 35; i++) {
       d.onActivity(ActivityType.inVehicle, 90, at(i));
       d.onSpeed(12, 1, at(i));
       final s = d.tick(at(i));
@@ -57,33 +57,33 @@ void main() {
 
   test('traffic light stop does not end trip; long stop does', () {
     final d = DrivingDetector();
-    for (var i = 0; i <= 25; i++) {
+    for (var i = 0; i <= 35; i++) {
       d.onActivity(ActivityType.inVehicle, 90, at(i));
       d.onSpeed(15, 1, at(i));
       d.tick(at(i));
     }
     expect(d.state, DrivingState.driving);
     // 90 s stop at a light.
-    for (var i = 26; i <= 116; i++) {
+    for (var i = 36; i <= 126; i++) {
       d.onActivity(ActivityType.still, 80, at(i));
       d.onSpeed(0, 1, at(i));
       expect(d.tick(at(i)).event, DrivingEvent.none);
     }
     expect(d.state, DrivingState.stopping);
-    for (var i = 117; i <= 130; i++) {
+    for (var i = 127; i <= 140; i++) {
       d.onActivity(ActivityType.inVehicle, 90, at(i));
       d.onSpeed(12, 1, at(i));
       d.tick(at(i));
     }
     expect(d.state, DrivingState.driving);
     DrivingEvent last = DrivingEvent.none;
-    for (var i = 131; i <= 400 && last != DrivingEvent.ended; i++) {
+    for (var i = 141; i <= 600 && last != DrivingEvent.ended; i++) {
       d.onActivity(ActivityType.still, 90, at(i));
       d.onSpeed(0, 1, at(i));
       last = d.tick(at(i)).event;
     }
     expect(last, DrivingEvent.ended);
-    expect(d.state, DrivingState.idle);
+    expect(d.state, DrivingState.ended);
   });
 
   test('manual session never auto-ends', () {
@@ -98,14 +98,14 @@ void main() {
 
   test('manual stop suppresses auto-restart until vehicle has stopped', () {
     final d = DrivingDetector();
-    for (var i = 0; i <= 25; i++) {
+    for (var i = 0; i <= 35; i++) {
       d.onActivity(ActivityType.inVehicle, 90, at(i));
       d.onSpeed(15, 1, at(i));
       d.tick(at(i));
     }
     expect(d.state, DrivingState.driving);
-    d.stopManual(at(26));
-    for (var i = 27; i <= 120; i++) {
+    d.stopManual(at(36));
+    for (var i = 37; i <= 120; i++) {
       d.onActivity(ActivityType.inVehicle, 90, at(i));
       d.onSpeed(15, 1, at(i));
       expect(d.tick(at(i)).event, DrivingEvent.none);
@@ -118,7 +118,7 @@ void main() {
     }
     expect(d.suppressed, isFalse);
     DrivingEvent ev = DrivingEvent.none;
-    for (var i = 191; i <= 220 && ev == DrivingEvent.none; i++) {
+    for (var i = 191; i <= 240 && ev == DrivingEvent.none; i++) {
       d.onActivity(ActivityType.inVehicle, 90, at(i));
       d.onSpeed(15, 1, at(i));
       ev = d.tick(at(i)).event;
