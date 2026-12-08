@@ -91,6 +91,14 @@ with the app open on the dashboard, watch "Checking for a vehicle" → "Driving 
 Share the diagnostic report at the end. Walking or a bus ride at low speed should not confirm a trip.
 Note: the app cannot tell the driver from a passenger.
 
+**SMS check first (Diagnostics → "Test SMS…", pick your own second phone):** the snackbar and
+the log show the native result, e.g. `success`, `unavailable:permission_denied`,
+`unavailable:sub_2:SecurityException:…`, `failed:radio_code_1_sub_1`. Send that line.
+Device finding (v1.2.0, 2026-12-08): the critical→SOS chain ran and the call to the primary contact
+started, but every automatic SMS ended "unavailable". Since rev 3 the app sends from the default SMS
+SIM, else the default voice SIM, records the exact reason, and opens the messaging app pre-filled
+when automatic sending fails.
+
 **Emergency (your own second phone as the only contact):** trigger SOS from the dashboard and let the
 countdown finish. The result screen must show one headline ("All required actions completed", "Only partially
 completed", or failed), a per-contact SMS line ("Accepted by the phone") and a call line

@@ -1936,6 +1936,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'بدء الاتصال لا يعني أن أحداً أجاب.'**
   String get sosCallNote;
+
+  /// No description provided for @smsFallbackOpened.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر الإرسال التلقائي. فُتح تطبيق الرسائل والرسالة جاهزة: اضغط إرسال.'**
+  String get smsFallbackOpened;
 }
 
 class _AppLocalizationsDelegate

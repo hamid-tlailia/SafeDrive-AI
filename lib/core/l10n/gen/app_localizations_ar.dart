@@ -986,4 +986,8 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get sosCallNote => 'بدء الاتصال لا يعني أن أحداً أجاب.';
+
+  @override
+  String get smsFallbackOpened =>
+      'تعذّر الإرسال التلقائي. فُتح تطبيق الرسائل والرسالة جاهزة: اضغط إرسال.';
 }

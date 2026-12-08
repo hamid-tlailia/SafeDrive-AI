@@ -188,6 +188,7 @@ class DiagnosticsScreen extends StatelessWidget {
                 OutlinedButton(onPressed: () => s.debugTestAlarm(critical: true), child: const Text('Test critical sound')),
                 OutlinedButton(onPressed: s.debugStopAlarm, child: const Text('Stop sound')),
                 OutlinedButton(onPressed: diagLog.clear, child: const Text('Clear log')),
+                OutlinedButton(onPressed: () => _testSms(context), child: const Text('Test SMS…')),
               ]),
               const SizedBox(height: 12),
               _Section('7. Event log (latest first)', [
@@ -316,4 +317,37 @@ class _Section extends StatelessWidget {
             ),
         ]),
       );
+}
+
+
+/// Diagnostic build only: sends one short test SMS to a contact the user
+/// picks, and shows the exact native result (no number or text is logged).
+/// Use your own second phone, not a friend who has not agreed.
+Future<void> _testSms(BuildContext context) async {
+  final sc = context.scope;
+  final contacts = sc.app.contacts;
+  if (contacts.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No emergency contacts.')));
+    return;
+  }
+  final picked = await showDialog<int>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      title: const Text('Send a test SMS to… (use your own second phone)'),
+      children: [
+        for (var i = 0; i < contacts.length; i++)
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, i), child: Text(contacts[i].name)),
+        SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+      ],
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  final native = sc.session.native;
+  diagLog.add('test sms: sending to contact #${picked + 1}');
+  final st = await native.sendSms(contacts[picked].phone, 'SafeDrive AI test message. Please ignore.');
+  diagLog.add('test sms: ${st.name} (${native.lastSmsResult})');
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text('Test SMS: ${st.name}\n${native.lastSmsResult}')),
+  );
 }

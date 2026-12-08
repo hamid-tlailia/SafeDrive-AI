@@ -993,4 +993,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sosCallNote => 'A started call does not mean anyone answered.';
+
+  @override
+  String get smsFallbackOpened =>
+      'Automatic sending failed. The messaging app is open with the message ready: press Send.';
 }

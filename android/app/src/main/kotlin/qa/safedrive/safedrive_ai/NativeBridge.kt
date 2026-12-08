@@ -76,9 +76,8 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
                     if (phone.isNullOrBlank() || message.isNullOrBlank() || !isValidNumber(phone)) {
                         result.success("failed:invalid_args"); return
                     }
-                    if (!hasTelephony() || !granted(Manifest.permission.SEND_SMS)) {
-                        result.success("unavailable"); return
-                    }
+                    if (!hasTelephony()) { result.success("unavailable:no_telephony"); return }
+                    if (!granted(Manifest.permission.SEND_SMS)) { result.success("unavailable:permission_denied"); return }
                     sms.send(phone, message) { status -> activity.runOnUiThread { result.success(status) } }
                 }
 
@@ -153,7 +152,7 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
                 else -> result.notImplemented()
             }
         } catch (e: SecurityException) {
-            result.success("unavailable")
+            result.success("unavailable:security_${call.method}")
         } catch (e: Exception) {
             result.error("native_error", e.javaClass.simpleName, null)
         }

@@ -160,6 +160,11 @@ class EmergencyWorkflow extends ChangeNotifier {
 
   /// Result of the finished workflow (null while running or idle).
   EmergencyOutcome? get outcome => _outcome;
+
+  /// True when automatic SMS failed for some contacts and the messaging app
+  /// was opened pre-filled for them (the user must still press Send).
+  bool get smsFallbackOpened => _smsFallbackOpened;
+  bool _smsFallbackOpened = false;
   EmergencyTrigger? get trigger => _trigger;
   int get remainingSeconds => _remaining;
   LocationFix? get location => _location;
@@ -228,6 +233,7 @@ class EmergencyWorkflow extends ChangeNotifier {
     _remaining = 0;
     _location = null;
     _results = const [];
+    _smsFallbackOpened = false;
     _cancelRequested = false;
     _message = null;
     _noContacts = false;
@@ -294,6 +300,25 @@ class EmergencyWorkflow extends ChangeNotifier {
             st = ActionStatus.failed;
           }
           _results = [..._results]..[i] = _results[i].copyWith(sms: st);
+          notifyListeners();
+        }
+        // Automatic sending refused or failed for some contacts (e.g. no
+        // default SMS SIM): open the messaging app pre-filled for them, so a
+        // conscious driver or a bystander can still send with one tap.
+        final failedIdx = [
+          for (var i = 0; i < _results.length; i++)
+            if (_results[i].sms == ActionStatus.failed || _results[i].sms == ActionStatus.unavailable) i,
+        ];
+        if (failedIdx.isNotEmpty && !_cancelRequested) {
+          ActionStatus st;
+          try {
+            st = await gateway.composeSms([for (final i in failedIdx) _results[i].contact.phone], _message!);
+          } catch (_) {
+            st = ActionStatus.failed;
+          }
+          // The automatic result stays as it was (honest outcome); the
+          // fallback is reported separately.
+          _smsFallbackOpened = st == ActionStatus.needsUser;
           notifyListeners();
         }
       } else {

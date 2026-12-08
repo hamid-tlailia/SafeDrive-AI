@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/diagnostics/diag_log.dart';
 import '../../../core/platform/native_bridge.dart';
 import '../../../core/services/location_service.dart';
 import '../domain/emergency_models.dart';
@@ -37,7 +38,12 @@ class DeviceEmergencyGateway implements EmergencyGateway {
   }
 
   @override
-  Future<ActionStatus> sendSms(String phone, String message) => _native.sendSms(phone, message);
+  Future<ActionStatus> sendSms(String phone, String message) async {
+    final st = await _native.sendSms(phone, message);
+    // Result and reason only: never the number or the text.
+    diagLog.add('sms: ${st.name} (${_native.lastSmsResult})');
+    return st;
+  }
 
   @override
   Future<ActionStatus> composeSms(List<String> phones, String message) async {

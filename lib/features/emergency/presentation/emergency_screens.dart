@@ -249,6 +249,13 @@ class SosScreen extends StatelessWidget {
                         em.dismiss();
                       },
                     ),
+                  if (em.smsFallbackOpened)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(l.smsFallbackOpened,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.amber, fontSize: 14, fontWeight: FontWeight.w600)),
+                    ),
                   if (callStatus == ActionStatus.success)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),

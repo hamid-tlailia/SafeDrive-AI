@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../features/driving_detection/domain/driving_detector.dart';
@@ -64,16 +65,32 @@ class NativeBridge {
     );
   }
 
-  static ActionStatus _status(String? s) => switch (s) {
-        'success' => ActionStatus.success,
-        'needsUser' => ActionStatus.needsUser,
-        'unavailable' || null => ActionStatus.unavailable,
-        _ => ActionStatus.failed,
-      };
+  /// Native results are "success", "needsUser", "unavailable[:reason]" or
+  /// "failed[:reason]". Null means the native call itself failed.
+  @visibleForTesting
+  static ActionStatus statusOf(String? s) {
+    if (s == null) return ActionStatus.failed;
+    final head = s.split(':').first;
+    return switch (head) {
+      'success' => ActionStatus.success,
+      'needsUser' => ActionStatus.needsUser,
+      'unavailable' => ActionStatus.unavailable,
+      _ => ActionStatus.failed,
+    };
+  }
+
+  static ActionStatus _status(String? s) => statusOf(s);
+
+  /// Raw native result of the last SMS attempt (diagnostics; it never
+  /// contains the phone number or the message).
+  String? lastSmsResult;
 
   /// Resolves only when Android's SMS "sent" broadcast reports a result.
-  Future<ActionStatus> sendSms(String phone, String message) async =>
-      _status(await _call<String>('sendSms', {'phone': phone, 'message': message}));
+  Future<ActionStatus> sendSms(String phone, String message) async {
+    final raw = await _call<String>('sendSms', {'phone': phone, 'message': message});
+    lastSmsResult = raw ?? 'failed:native_call_error';
+    return statusOf(raw);
+  }
 
   Future<ActionStatus> placeCall(String phone) async => _status(await _call<String>('placeCall', {'phone': phone}));
 
