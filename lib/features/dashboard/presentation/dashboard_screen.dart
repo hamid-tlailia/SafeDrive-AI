@@ -12,6 +12,7 @@ import '../../driver_monitoring/domain/attention_tracker.dart';
 import '../../drowsiness/domain/drowsiness_engine.dart';
 import '../../driving_detection/domain/driving_detector.dart';
 import '../../emergency/domain/emergency_models.dart';
+import 'ring_label.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key, required this.onOpenSettings});
@@ -198,44 +199,15 @@ class DashboardScreen extends StatelessWidget {
                                           size: 196,
                                           color: ring,
                                           stroke: 7,
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              // While verifying, the two-line progress text
-                                              // needs the room: no icon.
-                                              if (ds.state != DrivingState.candidate) ...[
-                                                Icon(
-                                                  Icons.directions_car_rounded,
-                                                  size: 40,
-                                                  color: Colors.white.withValues(alpha: 0.95),
-                                                ),
-                                                const SizedBox(height: 4),
-                                              ],
-                                              Padding(
-                                                padding: const EdgeInsets.symmetric(horizontal: 18),
-                                                child: Text(
-                                                  title,
-                                                  textAlign: TextAlign.center,
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, height: 1.15),
-                                                ),
-                                              ),
-                                              Padding(
-                                                padding: const EdgeInsets.symmetric(horizontal: 20),
-                                                child: Text(
-                                                  subtitle,
-                                                  textAlign: TextAlign.center,
-                                                  maxLines: 2,
-                                                  style: TextStyle(
-                                                    fontSize: 14,
-                                                    height: 1.25,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: ring,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
+                                          // While verifying, the two-line progress text
+                                          // needs the room: no icon.
+                                          child: RingLabel(
+                                            ringSize: 196,
+                                            stroke: 7,
+                                            title: title,
+                                            subtitle: subtitle,
+                                            color: ring,
+                                            showIcon: ds.state != DrivingState.candidate,
                                           ),
                                         ),
                                       ),
