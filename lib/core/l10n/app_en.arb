@@ -344,5 +344,7 @@
   "outcomeAwaitingUser": "Waiting for you to finish sending",
   "statusPartial": "Partial",
   "sosCallNote": "A started call does not mean anyone answered.",
-  "smsFallbackOpened": "Automatic sending failed. The messaging app is open with the message ready: press Send."
+  "smsFallbackOpened": "Automatic sending failed. The messaging app is open with the message ready: press Send.",
+  "smsNotAllowed": "Automatic emergency SMS is not allowed. Tap to allow sending SMS.",
+  "tileSosNoSms": "SMS not allowed"
 }

@@ -26,17 +26,19 @@ class SmsSender(private val ctx: Context) {
     private val seq = AtomicInteger(0)
 
     /**
-     * SIM to send from. On dual-SIM phones with "ask every time" for messages
-     * there is no default SMS SIM and a background send can be refused; the
-     * default voice SIM (the one emergency calls use) is the next choice.
+     * Lines to try, in order: default SMS SIM, default voice SIM (the one
+     * calls use), the device default, then the plain default manager. On
+     * dual-SIM phones with "ask every time" there is no default SMS SIM and a
+     * background send can be refused; the next line is then tried at once.
      * Static getters: no READ_PHONE_STATE needed.
      */
-    private fun subscriptionId(): Int {
-        val sms = SubscriptionManager.getDefaultSmsSubscriptionId()
-        if (sms != SubscriptionManager.INVALID_SUBSCRIPTION_ID) return sms
-        val voice = SubscriptionManager.getDefaultVoiceSubscriptionId()
-        if (voice != SubscriptionManager.INVALID_SUBSCRIPTION_ID) return voice
-        return SubscriptionManager.getDefaultSubscriptionId()
+    private fun candidates(): List<Int> {
+        val inv = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+        return listOf(
+            SubscriptionManager.getDefaultSmsSubscriptionId(),
+            SubscriptionManager.getDefaultVoiceSubscriptionId(),
+            SubscriptionManager.getDefaultSubscriptionId(),
+        ).filter { it != inv }.distinct() + inv
     }
 
     private fun manager(subId: Int): SmsManager {
@@ -54,12 +56,36 @@ class SmsSender(private val ctx: Context) {
     private fun reason(e: Throwable): String =
         (e.javaClass.simpleName + ":" + (e.message ?: "")).replace(Regex("\\d{5,}"), "#").take(160)
 
+    /**
+     * Sends automatically, trying each line until one is accepted by the
+     * radio. Reports the last failure (with every line tried) if none works.
+     */
     fun send(phone: String, message: String, done: (String) -> Unit) {
-        val subId = subscriptionId()
+        val lines = candidates()
+        val failures = ArrayList<String>()
+        fun attempt(k: Int) {
+            sendOnce(phone, message, lines[k]) { r ->
+                if (r == "success") {
+                    done(if (failures.isEmpty()) r else "success:after_" + failures.joinToString("|"))
+                } else {
+                    failures.add(r)
+                    if (k + 1 < lines.size) attempt(k + 1)
+                    else {
+                        // "unavailable" only if every line was refused; any radio failure is "failed".
+                        val allRefused = failures.all { it.startsWith("unavailable") }
+                        done((if (allRefused) "unavailable:" else "failed:") + failures.joinToString("|"))
+                    }
+                }
+            }
+        }
+        attempt(0)
+    }
+
+    private fun sendOnce(phone: String, message: String, subId: Int, done: (String) -> Unit) {
         val manager: SmsManager = try {
             manager(subId)
         } catch (e: Exception) {
-            done("unavailable:no_sms_manager:${reason(e)}")
+            done("unavailable:no_sms_manager_sub_$subId:${reason(e)}")
             return
         }
         val parts = manager.divideMessage(message)
@@ -74,7 +100,7 @@ class SmsSender(private val ctx: Context) {
         val timeout = Runnable {
             if (finished.compareAndSet(false, true)) {
                 runCatching { ctx.unregisterReceiver(receiver) }
-                done("failed:timeout")
+                done("failed:timeout_sub_$subId")
             }
         }
         receiver = object : BroadcastReceiver() {
@@ -88,7 +114,7 @@ class SmsSender(private val ctx: Context) {
             }
         }
         ContextCompat.registerReceiver(ctx, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
-        handler.postDelayed(timeout, 45_000)
+        handler.postDelayed(timeout, 30_000)
 
         val sentIntents = ArrayList<PendingIntent>()
         for (i in parts.indices) {

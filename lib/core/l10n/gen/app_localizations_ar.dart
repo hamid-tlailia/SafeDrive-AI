@@ -990,4 +990,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get smsFallbackOpened =>
       'تعذّر الإرسال التلقائي. فُتح تطبيق الرسائل والرسالة جاهزة: اضغط إرسال.';
+
+  @override
+  String get smsNotAllowed =>
+      'رسائل الطوارئ التلقائية غير مسموحة. اضغط للسماح بإرسال الرسائل.';
+
+  @override
+  String get tileSosNoSms => 'الرسائل غير مسموحة';
 }

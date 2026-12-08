@@ -29,6 +29,26 @@ class _RefusedSmsGw implements EmergencyGateway {
   Future<LocationFix?> currentLocation(Duration t) async => null;
 }
 
+/// First automatic attempt fails (no signal), later ones succeed.
+class _FlakyGw extends _RefusedSmsGw {
+  _FlakyGw(this.failFirst);
+  final int failFirst;
+  final attempts = <String, int>{};
+  final order = <String>[];
+  @override
+  Future<ActionStatus> sendSms(String p, String m) async {
+    final n = attempts[p] = (attempts[p] ?? 0) + 1;
+    order.add('sms');
+    return n <= failFirst ? ActionStatus.failed : ActionStatus.success;
+  }
+
+  @override
+  Future<ActionStatus> placeCall(String p) async {
+    order.add('call');
+    return ActionStatus.success;
+  }
+}
+
 const _c = [
   EmergencyContact(id: '1', name: 'A', phone: '+97455550001', priority: 1),
   EmergencyContact(id: '2', name: 'B', phone: '+97455550002', priority: 2),
@@ -36,7 +56,7 @@ const _c = [
 
 Future<EmergencyWorkflow> _run(EmergencyGateway gw) async {
   final em = EmergencyWorkflow(gateway: gw, contactsLoader: () async => _c)
-    ..config = const EmergencyConfig(sosCountdownSec: 0);
+    ..config = const EmergencyConfig(sosCountdownSec: 0, smsRetryDelay: Duration.zero);
   em.startCountdown(EmergencyTrigger.manualSos);
   for (var i = 0; i < 100 && em.phase != EmergencyPhase.completed; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -75,5 +95,23 @@ void main() {
     expect(em.results.map((r) => r.sms), everyElement(ActionStatus.unavailable));
     expect(em.smsFallbackOpened, isFalse);
     expect(em.outcome, isNot(EmergencyOutcome.allSucceeded));
+  });
+
+  test('failed SMS is retried automatically, after the call, without any tap', () async {
+    final gw = _FlakyGw(1);
+    final em = await _run(gw);
+    expect(em.results.map((r) => r.sms), everyElement(ActionStatus.success));
+    expect(gw.attempts.values, everyElement(2));
+    expect(gw.order.indexOf('call'), 2, reason: 'call is not delayed by retries');
+    expect(gw.composed, isEmpty, reason: 'no manual step needed');
+    expect(em.outcome, EmergencyOutcome.allSucceeded);
+  });
+
+  test('retries are limited; still failing => messaging app as last resort', () async {
+    final gw = _FlakyGw(99);
+    final em = await _run(gw);
+    expect(gw.attempts.values, everyElement(3)); // 1 + 2 retries
+    expect(em.results.map((r) => r.sms), everyElement(ActionStatus.failed));
+    expect(em.smsFallbackOpened, isTrue);
   });
 }

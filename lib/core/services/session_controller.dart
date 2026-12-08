@@ -182,10 +182,19 @@ class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether this phone can send the emergency SMS automatically right now
+  /// (telephony present and SEND_SMS granted). Null until first checked.
+  bool? smsReady;
+
   Future<void> _refreshDevice() async {
     device = await native.deviceStatus();
+    final caps = await native.capabilities();
+    smsReady = caps.canSendSms;
     notifyListeners();
   }
+
+  /// Re-checks SMS readiness now (e.g. after the user granted permission).
+  Future<void> refreshReadiness() => _refreshDevice();
 
   /// Auto-detection: OS activity recognition (low power). GPS/sensors run
   /// only while a candidate trip or session exists.

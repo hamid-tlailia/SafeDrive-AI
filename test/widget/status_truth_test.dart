@@ -40,16 +40,20 @@ const _c = [
   EmergencyContact(id: '2', name: 'B', phone: '+97455550002', priority: 2),
 ];
 
-Future<(SessionController, EmergencyWorkflow)> _pump(WidgetTester tester, {List<EmergencyContact> contacts = _c}) async {
+Future<(SessionController, EmergencyWorkflow)> _pump(WidgetTester tester,
+    {List<EmergencyContact> contacts = _c, bool canSendSms = true}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   const ch = MethodChannel('qa.safedrive/native');
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, (c) async => null);
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, (c) async {
+    if (c.method == 'capabilities') return {'hasTelephony': true, 'canSendSms': canSendSms, 'canCall': true};
+    return null;
+  });
   addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, null));
   final em = EmergencyWorkflow(gateway: _HalfGw(), contactsLoader: () async => contacts)
-    ..config = const EmergencyConfig(sosCountdownSec: 0);
+    ..config = const EmergencyConfig(sosCountdownSec: 0, smsRetryDelay: Duration.zero);
   final trips = TripRepository(factory: databaseFactoryFfiNoIsolate, path: inMemoryDatabasePath);
   final s = SessionController(
     native: NativeBridge(),
@@ -87,6 +91,19 @@ void main() {
     em.dismiss();
     await tester.pump(const Duration(seconds: 1));
   });
+
+  for (final allowed in [false, true]) {
+    testWidgets('dashboard warns before the trip when automatic SMS is not allowed (allowed=$allowed)', (tester) async {
+      final (s, _) = await _pump(tester, canSendSms: allowed);
+      await tester.runAsync(s.refreshReadiness);
+      await tester.pump();
+      expect(s.smsReady, allowed);
+      expect(find.text('رسائل الطوارئ التلقائية غير مسموحة. اضغط للسماح بإرسال الرسائل.'),
+          allowed ? findsNothing : findsOneWidget);
+      expect(find.text('الرسائل غير مسموحة'), allowed ? findsNothing : findsOneWidget);
+      expect(find.text('جاهز'), allowed ? findsOneWidget : findsNothing);
+    });
+  }
 
   testWidgets('13: no contacts: says nothing was sent', (tester) async {
     final (_, em) = await _pump(tester, contacts: const []);

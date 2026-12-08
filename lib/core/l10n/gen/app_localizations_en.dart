@@ -997,4 +997,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get smsFallbackOpened =>
       'Automatic sending failed. The messaging app is open with the message ready: press Send.';
+
+  @override
+  String get smsNotAllowed =>
+      'Automatic emergency SMS is not allowed. Tap to allow sending SMS.';
+
+  @override
+  String get tileSosNoSms => 'SMS not allowed';
 }

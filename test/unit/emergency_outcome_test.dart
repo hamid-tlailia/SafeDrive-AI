@@ -38,7 +38,7 @@ EmergencySummary run(ScriptedGateway gw, List<EmergencyContact> cs, {bool call =
   late EmergencySummary out;
   fakeAsync((fa) {
     final wf = EmergencyWorkflow(gateway: gw, contactsLoader: () async => cs, onFinished: (s) => out = s)
-      ..config = EmergencyConfig(sosCountdownSec: 0, callPrimaryContact: call);
+      ..config = EmergencyConfig(sosCountdownSec: 0, callPrimaryContact: call, smsRetryDelay: Duration.zero);
     wf.startCountdown(EmergencyTrigger.manualSos);
     fa.flushMicrotasks();
     fa.elapse(const Duration(seconds: 1));
@@ -103,7 +103,7 @@ void main() {
       EmergencySummary? out;
       final wf = EmergencyWorkflow(
           gateway: ScriptedGateway(), contactsLoader: () async => const [a, b], onFinished: (s) => out = s)
-        ..config = const EmergencyConfig(sosCountdownSec: 0);
+        ..config = const EmergencyConfig(sosCountdownSec: 0, smsRetryDelay: Duration.zero);
       wf.startCountdown(EmergencyTrigger.manualSos);
       wf.cancel();
       fa.flushMicrotasks();

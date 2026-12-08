@@ -1942,6 +1942,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'تعذّر الإرسال التلقائي. فُتح تطبيق الرسائل والرسالة جاهزة: اضغط إرسال.'**
   String get smsFallbackOpened;
+
+  /// No description provided for @smsNotAllowed.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسائل الطوارئ التلقائية غير مسموحة. اضغط للسماح بإرسال الرسائل.'**
+  String get smsNotAllowed;
+
+  /// No description provided for @tileSosNoSms.
+  ///
+  /// In ar, this message translates to:
+  /// **'الرسائل غير مسموحة'**
+  String get tileSosNoSms;
 }
 
 class _AppLocalizationsDelegate

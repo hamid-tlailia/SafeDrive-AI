@@ -88,10 +88,17 @@ class EmergencyConfig {
     this.messageTemplate = defaultTemplateAr,
     this.locale = 'ar',
     this.profileLine,
+    this.smsRetries = 2,
+    this.smsRetryDelay = const Duration(seconds: 20),
   });
 
   final int crashCountdownSec;
   final int sosCountdownSec;
+
+  /// Extra automatic attempts for contacts whose SMS failed (e.g. no signal
+  /// right after a crash), spaced by [smsRetryDelay]. Runs after the call.
+  final int smsRetries;
+  final Duration smsRetryDelay;
   final bool callPrimaryContact;
   final String messageTemplate;
   final String locale;
@@ -283,45 +290,15 @@ class EmergencyWorkflow extends ChangeNotifier {
     _phase = EmergencyPhase.notifying;
     notifyListeners();
 
+    final auto = contacts.isNotEmpty && await gateway.canSendSmsAutomatically();
     if (contacts.isNotEmpty) {
-      final auto = await gateway.canSendSmsAutomatically();
       if (auto) {
-        for (var i = 0; i < _results.length; i++) {
-          if (_cancelRequested) {
-            _results[i] = _results[i].copyWith(sms: ActionStatus.skipped);
-            continue;
-          }
-          _results = [..._results]..[i] = _results[i].copyWith(sms: ActionStatus.inProgress);
-          notifyListeners();
-          ActionStatus st;
-          try {
-            st = await gateway.sendSms(_results[i].contact.phone, _message!);
-          } catch (_) {
-            st = ActionStatus.failed;
-          }
-          _results = [..._results]..[i] = _results[i].copyWith(sms: st);
-          notifyListeners();
-        }
-        // Automatic sending refused or failed for some contacts (e.g. no
-        // default SMS SIM): open the messaging app pre-filled for them, so a
-        // conscious driver or a bystander can still send with one tap.
-        final failedIdx = [
-          for (var i = 0; i < _results.length; i++)
-            if (_results[i].sms == ActionStatus.failed || _results[i].sms == ActionStatus.unavailable) i,
-        ];
-        if (failedIdx.isNotEmpty && !_cancelRequested) {
-          ActionStatus st;
-          try {
-            st = await gateway.composeSms([for (final i in failedIdx) _results[i].contact.phone], _message!);
-          } catch (_) {
-            st = ActionStatus.failed;
-          }
-          // The automatic result stays as it was (honest outcome); the
-          // fallback is reported separately.
-          _smsFallbackOpened = st == ActionStatus.needsUser;
-          notifyListeners();
-        }
+        // All contacts at once: one slow network does not delay the others
+        // or the call.
+        await _sendSmsTo([for (var i = 0; i < _results.length; i++) i]);
       } else {
+        // Automatic sending is impossible (permission not granted): the
+        // messaging app is the only option left.
         ActionStatus st;
         try {
           st = await gateway.composeSms(contacts.map((c) => c.phone).toList(), _message!);
@@ -347,11 +324,66 @@ class EmergencyWorkflow extends ChangeNotifier {
         st = ActionStatus.failed;
       }
       _results = [..._results]..[0] = _results[0].copyWith(call: st);
+      notifyListeners();
     }
+
+    if (auto) {
+      // Automatic retries: the driver may be unable to act.
+      for (var attempt = 0; attempt < config.smsRetries; attempt++) {
+        final failed = [
+          for (var i = 0; i < _results.length; i++)
+            if (_results[i].sms == ActionStatus.failed) i,
+        ];
+        if (failed.isEmpty || _cancelRequested) break;
+        await Future<void>.delayed(config.smsRetryDelay);
+        if (_cancelRequested) break;
+        await _sendSmsTo(failed);
+      }
+      // Last resort, for a bystander or a conscious driver: open the
+      // messaging app pre-filled for contacts still not reached. The
+      // per-contact status stays failed/unavailable (honest outcome).
+      final notSent = [
+        for (var i = 0; i < _results.length; i++)
+          if (_results[i].sms == ActionStatus.failed || _results[i].sms == ActionStatus.unavailable) i,
+      ];
+      if (notSent.isNotEmpty && !_cancelRequested) {
+        ActionStatus st;
+        try {
+          st = await gateway.composeSms([for (final i in notSent) _results[i].contact.phone], _message!);
+        } catch (_) {
+          st = ActionStatus.failed;
+        }
+        _smsFallbackOpened = st == ActionStatus.needsUser;
+        notifyListeners();
+      }
+    }
+    if (_cancelRequested) return _finish(cancelled: true);
     _outcome = computeOutcome(results: _results, cancelled: false, callRequired: _callRequired);
     _phase = EmergencyPhase.completed;
     notifyListeners();
     _finish(cancelled: false);
+  }
+
+  /// Sends the SMS to the given contacts concurrently and records each result.
+  Future<void> _sendSmsTo(List<int> idx) async {
+    _results = [
+      for (var i = 0; i < _results.length; i++)
+        idx.contains(i) ? _results[i].copyWith(sms: ActionStatus.inProgress) : _results[i],
+    ];
+    notifyListeners();
+    await Future.wait([
+      for (final i in idx)
+        () async {
+          ActionStatus st;
+          try {
+            st = await gateway.sendSms(_results[i].contact.phone, _message!);
+          } catch (_) {
+            st = ActionStatus.failed;
+          }
+          _results = [..._results]..[i] = _results[i].copyWith(sms: st);
+          notifyListeners();
+        }(),
+    ]);
   }
 
   void _finish({required bool cancelled}) {

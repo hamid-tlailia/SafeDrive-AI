@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart' show PermissionStatusGetters;
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/routing/app_scope.dart';
@@ -229,6 +230,15 @@ class DashboardScreen extends StatelessWidget {
                           _Banner(text: l.thermalWarning, color: AppColors.orange, icon: Icons.thermostat_rounded),
                         if (s.device.isLowBattery)
                           _Banner(text: l.batteryLow, color: AppColors.orange, icon: Icons.battery_alert_rounded),
+                        // Emergency SMS must work without the driver: warn
+                        // before the trip if Android does not allow it.
+                        if (hasContacts && s.smsReady == false)
+                          _Banner(
+                            text: l.smsNotAllowed,
+                            color: AppColors.red,
+                            icon: Icons.sms_failed_rounded,
+                            onTap: () => _allowSms(sc),
+                          ),
                         if (active && !gps)
                           _Banner(text: l.gpsUnavailable, color: AppColors.amber, icon: Icons.location_off_rounded),
                         Row(
@@ -238,7 +248,11 @@ class DashboardScreen extends StatelessWidget {
                                 icon: Icons.sos,
                                 iconWidget: const _SosBadge(),
                                 label: l.tileSos,
-                                value: hasContacts ? l.tileSosReady : l.tileSosNoContacts,
+                                value: !hasContacts
+                                    ? l.tileSosNoContacts
+                                    : s.smsReady == false
+                                        ? l.tileSosNoSms
+                                        : l.tileSosReady,
                                 valueColor: hasContacts ? AppColors.red : AppColors.textMuted,
                                 onTap: () => _confirmSos(context),
                               ),
@@ -331,6 +345,13 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
+Future<void> _allowSms(AppScope sc) async {
+  final ps = PermissionService();
+  final st = await ps.request(AppPermission.sms);
+  if (st.isPermanentlyDenied || st.isRestricted) await ps.openSystemSettings();
+  await sc.session.refreshReadiness();
+}
+
 class _SosBadge extends StatelessWidget {
   const _SosBadge();
   @override
@@ -352,14 +373,16 @@ class _SosBadge extends StatelessWidget {
 }
 
 class _Banner extends StatelessWidget {
-  const _Banner({required this.text, required this.color, required this.icon});
+  const _Banner({required this.text, required this.color, required this.icon, this.onTap});
   final String text;
   final Color color;
   final IconData icon;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: GlowCard(
+      onTap: onTap,
       glow: color,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(

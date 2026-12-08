@@ -98,6 +98,14 @@ Device finding (v1.2.0, 2026-12-08): the critical→SOS chain ran and the call t
 started, but every automatic SMS ended "unavailable". Since rev 3 the app sends from the default SMS
 SIM, else the default voice SIM, records the exact reason, and opens the messaging app pre-filled
 when automatic sending fails.
+Since rev 4 the emergency SMS is fully automatic and never depends on the driver:
+- all contacts are sent to at the same time; the primary call is not delayed by SMS;
+- each SMS tries every available line (SMS SIM, voice SIM, device default) before failing;
+- failed SMS are retried automatically twice, 20 s apart (e.g. no signal after a crash);
+- only after that, the messaging app opens pre-filled as a last resort for a bystander;
+- before any trip, the dashboard shows a red warning and the SOS tile says "SMS not allowed"
+  if Android does not let the app send SMS. Tap the warning to allow it. On some Android versions a
+  sideloaded app's SMS permission is a "restricted setting": App info → ⋮ → Allow restricted settings.
 
 **Emergency (your own second phone as the only contact):** trigger SOS from the dashboard and let the
 countdown finish. The result screen must show one headline ("All required actions completed", "Only partially
