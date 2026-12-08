@@ -3,6 +3,7 @@ package qa.safedrive.safedrive_ai
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
 import android.os.VibrationEffect
@@ -31,10 +32,22 @@ class AlarmPlayer(private val ctx: Context) {
         }
     }
 
+    /**
+     * Starts the alert and reports what really happened, so the app can verify
+     * delivery: whether the tone is playing, the ALARM stream volume (0 means
+     * the user will not hear it) and whether vibration was started.
+     */
     @Synchronized
-    fun start(critical: Boolean, volume: Float, stage: Int, vibrate: Boolean, sound: Boolean) {
+    fun start(critical: Boolean, volume: Float, stage: Int, vibrate: Boolean, sound: Boolean): Map<String, Any?> {
         stop()
-        if (sound) {
+        val report = HashMap<String, Any?>()
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        report["alarmVolume"] = am?.getStreamVolume(AudioManager.STREAM_ALARM)
+        report["alarmVolumeMax"] = am?.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        report["ringerMode"] = am?.ringerMode
+        report["soundRequested"] = sound
+        report["soundPlaying"] = false
+        if (sound) try {
             val pcm = if (critical) siren(stage) else chime()
             val t = AudioTrack.Builder()
                 .setAudioAttributes(
@@ -58,11 +71,23 @@ class AlarmPlayer(private val ctx: Context) {
             t.setVolume(volume.coerceIn(0.05f, 1f))
             t.play()
             track = t
+            report["soundPlaying"] = t.playState == AudioTrack.PLAYSTATE_PLAYING
+        } catch (e: Exception) {
+            report["soundError"] = e.javaClass.simpleName
         }
-        if (vibrate) {
-            val pattern = if (critical) longArrayOf(0, 600, 200, 600, 200) else longArrayOf(0, 250, 2250)
-            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+        report["vibrationRequested"] = vibrate
+        report["vibrating"] = false
+        if (vibrate) try {
+            val v = vibrator
+            if (v != null && v.hasVibrator()) {
+                val pattern = if (critical) longArrayOf(0, 600, 200, 600, 200) else longArrayOf(0, 250, 2250)
+                v.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                report["vibrating"] = true
+            }
+        } catch (e: Exception) {
+            report["vibrationError"] = e.javaClass.simpleName
         }
+        return report
     }
 
     @Synchronized

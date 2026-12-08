@@ -90,14 +90,14 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
                 }
 
                 "startAlarm" -> {
-                    alarm.start(
+                    val report = alarm.start(
                         critical = call.argument<Boolean>("critical") ?: false,
                         volume = (call.argument<Double>("volume") ?: 0.9).toFloat(),
                         stage = call.argument<Int>("stage") ?: 0,
                         vibrate = call.argument<Boolean>("vibrate") ?: true,
                         sound = call.argument<Boolean>("sound") ?: true,
                     )
-                    result.success(null)
+                    result.success(report)
                 }
 
                 "stopAlarm" -> { alarm.stop(); result.success(null) }

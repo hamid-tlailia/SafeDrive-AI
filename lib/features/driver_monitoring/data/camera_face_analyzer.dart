@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:io' show Platform;
-import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
+import '../../../core/diagnostics/diag_log.dart';
 import '../../settings/domain/app_settings.dart';
 import '../domain/face_metrics.dart';
+import 'image_convert.dart';
 
 enum CameraState { off, starting, running, permissionDenied, noCamera, error }
 
@@ -20,29 +21,109 @@ class FaceOverlay {
   final List<P2> points;
 }
 
+/// Measured runtime values of the camera → ML Kit stage. Real values only;
+/// null means "not measured yet".
+class CameraStats {
+  int framesReceived = 0;
+  int framesProcessed = 0;
+  int framesWithFace = 0;
+  int conversionFailures = 0;
+  int detectorErrors = 0;
+  int consecutiveErrors = 0;
+  int consecutiveNoFace = 0;
+
+  String? formatGroup;
+  int? formatRaw;
+  int? planeCount;
+  int? width;
+  int? height;
+  int? bytes;
+  int? sensorOrientation;
+  int? rotationUsed;
+  bool rotationLocked = false;
+  int? lastLatencyMs;
+  int? facesInLastFrame;
+  double? faceWidthRatio;
+  double? leftEyeOpen;
+  double? rightEyeOpen;
+  double? leftEar;
+  double? rightEar;
+  double? mar;
+  double? yaw;
+  double? pitch;
+  double? roll;
+  double? quality;
+  String? lastError;
+  DateTime? lastErrorAt;
+  DateTime? lastFaceAt;
+  String? previewSize;
+
+  void reset() => this
+    ..framesReceived = 0
+    ..framesProcessed = 0
+    ..framesWithFace = 0
+    ..conversionFailures = 0
+    ..detectorErrors = 0
+    ..consecutiveErrors = 0
+    ..consecutiveNoFace = 0
+    ..formatGroup = null
+    ..formatRaw = null
+    ..planeCount = null
+    ..width = null
+    ..height = null
+    ..bytes = null
+    ..rotationUsed = null
+    ..rotationLocked = false
+    ..lastLatencyMs = null
+    ..facesInLastFrame = null
+    ..clearFace()
+    ..lastError = null
+    ..lastErrorAt = null
+    ..lastFaceAt = null;
+
+  void clearFace() {
+    faceWidthRatio = leftEyeOpen = rightEyeOpen = leftEar = rightEar = mar = yaw = pitch = roll = quality = null;
+  }
+}
+
 /// Runs the camera and Google ML Kit face detection fully on-device.
 /// Frames are processed in memory and discarded: nothing is saved or sent.
 class CameraFaceAnalyzer extends ChangeNotifier {
+  CameraFaceAnalyzer({DiagLog? log}) : _log = log ?? diagLog;
+
+  final DiagLog _log;
   CameraController? _controller;
   FaceDetector? _detector;
   bool _busy = false;
   DateTime _lastProcessed = DateTime.fromMillisecondsSinceEpoch(0);
-  int _rotationDeg = 0;
   CameraLensDirection _lens = CameraLensDirection.front;
   int _cameraCount = 0;
+  List<int> _rotations = const [0];
+  int _rotationIdx = 0;
+  bool _faceEverFound = false;
 
   CameraState state = CameraState.off;
   String? errorCode;
   FaceOverlay? overlay;
   double fps = 0;
   final _fpsWindow = <DateTime>[];
+  final stats = CameraStats();
 
   /// Throttle: analyse at most ~12 frames per second to save battery/heat.
   static const _minFrameGap = Duration(milliseconds: 80);
 
+  /// ~3 s of consecutive failures at 12 fps before the camera is declared
+  /// broken (a single bad frame is not).
+  static const _maxConsecutiveErrors = 36;
+
+  /// ~2 s without any face before trying the next rotation (only until the
+  /// first face is found in this camera session).
+  static const _rotationProbeFrames = 24;
+
   CameraController? get controller => _controller;
   bool get isFront => _lens == CameraLensDirection.front;
   int get cameraCount => _cameraCount;
+  int get _rotationDeg => _rotations[_rotationIdx];
 
   void Function(FaceSample sample)? onSample;
 
@@ -50,20 +131,27 @@ class CameraFaceAnalyzer extends ChangeNotifier {
     if (state == CameraState.running || state == CameraState.starting) return;
     state = CameraState.starting;
     errorCode = null;
+    stats.reset();
+    _faceEverFound = false;
+    _rotationIdx = 0;
     notifyListeners();
     try {
       final cams = await availableCameras();
       _cameraCount = cams.length;
       if (cams.isEmpty) {
         state = CameraState.noCamera;
+        _log.add('camera: no camera available');
         notifyListeners();
         return;
       }
       final want = lens == CameraLens.front ? CameraLensDirection.front : CameraLensDirection.back;
       final desc = cams.firstWhere((c) => c.lensDirection == want, orElse: () => cams.first);
       _lens = desc.lensDirection;
-      // App is locked to portrait, so device rotation is 0.
-      _rotationDeg = desc.sensorOrientation;
+      // App is locked to portrait, so the device rotation is 0 and the
+      // frame rotation ML Kit needs equals the sensor orientation.
+      stats.sensorOrientation = desc.sensorOrientation;
+      _rotations = rotationCandidates(desc.sensorOrientation);
+      stats.rotationUsed = _rotationDeg;
 
       _detector ??= FaceDetector(
         options: FaceDetectorOptions(
@@ -81,16 +169,22 @@ class CameraFaceAnalyzer extends ChangeNotifier {
       );
       _controller = c;
       await c.initialize();
+      final ps = c.value.previewSize;
+      stats.previewSize = ps == null ? null : '${ps.width.toInt()}x${ps.height.toInt()}';
       await c.startImageStream(_onFrame);
       state = CameraState.running;
+      _log.add('camera: started lens=${_lens.name} sensor=${desc.sensorOrientation} '
+          'rotations=$_rotations preview=${stats.previewSize}');
     } on CameraException catch (e) {
       final denied = e.code.contains('Denied') || e.code.contains('denied') || e.code == 'CameraAccessDenied';
       state = denied ? CameraState.permissionDenied : CameraState.error;
       errorCode = e.code;
+      _recordError('start CameraException ${e.code}: ${e.description}');
       await _disposeController();
     } on PlatformException catch (e) {
       state = CameraState.error;
       errorCode = e.code;
+      _recordError('start PlatformException ${e.code}: ${e.message}');
       await _disposeController();
     }
     notifyListeners();
@@ -101,6 +195,7 @@ class CameraFaceAnalyzer extends ChangeNotifier {
     overlay = null;
     fps = 0;
     _fpsWindow.clear();
+    if (state != CameraState.off) _log.add('camera: stopped');
     state = CameraState.off;
     notifyListeners();
   }
@@ -124,53 +219,159 @@ class CameraFaceAnalyzer extends ChangeNotifier {
     super.dispose();
   }
 
+  void _recordError(String msg) {
+    final m = msg.length > 240 ? msg.substring(0, 240) : msg;
+    stats.lastError = m;
+    stats.lastErrorAt = DateTime.now();
+    _log.add('ERROR $m');
+  }
+
+  /// Returns the ML Kit input, or null with a reason recorded.
   InputImage? _toInputImage(CameraImage img) {
     final rotation = InputImageRotationValue.fromRawValue(_rotationDeg);
-    final format = InputImageFormatValue.fromRawValue(img.format.raw as int);
-    if (rotation == null || format == null) return null;
-    if (Platform.isAndroid && format != InputImageFormat.nv21) return null;
-    if (Platform.isIOS && format != InputImageFormat.bgra8888) return null;
-    if (img.planes.length != 1) return null;
-    final plane = img.planes.first;
+    final raw = img.format.raw;
+    final rawInt = raw is int ? raw : null;
+    stats
+      ..formatGroup = img.format.group.name
+      ..formatRaw = rawInt
+      ..planeCount = img.planes.length
+      ..width = img.width
+      ..height = img.height
+      ..bytes = img.planes.fold<int>(0, (a, p) => a + p.bytes.length);
+    if (rotation == null) {
+      _recordError('unsupported rotation $_rotationDeg');
+      return null;
+    }
+
+    if (Platform.isIOS) {
+      if (img.format.group != ImageFormatGroup.bgra8888 || img.planes.length != 1) {
+        _recordError('unsupported iOS format ${img.format.group.name} planes=${img.planes.length}');
+        return null;
+      }
+      final p = img.planes.first;
+      return InputImage.fromBytes(
+        bytes: p.bytes,
+        metadata: InputImageMetadata(
+          size: Size(img.width.toDouble(), img.height.toDouble()),
+          rotation: rotation,
+          format: InputImageFormat.bgra8888,
+          bytesPerRow: p.bytesPerRow,
+        ),
+      );
+    }
+
+    Uint8List? nv21;
+    if (img.planes.length == 1 &&
+        (img.format.group == ImageFormatGroup.nv21 || rawInt == 17)) {
+      nv21 = img.planes.first.bytes;
+    } else if (img.planes.length == 3) {
+      // Some devices/plugins deliver YUV_420_888 planes even when NV21 was
+      // requested: repack instead of dropping the frame.
+      final y = img.planes[0], u = img.planes[1], v = img.planes[2];
+      nv21 = yuv420ToNv21(
+        width: img.width,
+        height: img.height,
+        y: y.bytes,
+        yRowStride: y.bytesPerRow,
+        u: u.bytes,
+        v: v.bytes,
+        uvRowStride: u.bytesPerRow,
+        uvPixelStride: u.bytesPerPixel ?? 1,
+      );
+    }
+    final expected = img.width * img.height * 3 ~/ 2;
+    if (nv21 == null || nv21.length < expected) {
+      _recordError('cannot convert frame: group=${img.format.group.name} raw=$raw '
+          'planes=${img.planes.length} ${img.width}x${img.height} bytes=${nv21?.length ?? stats.bytes} need=$expected');
+      return null;
+    }
     return InputImage.fromBytes(
-      bytes: plane.bytes,
+      bytes: nv21,
       metadata: InputImageMetadata(
         size: Size(img.width.toDouble(), img.height.toDouble()),
         rotation: rotation,
-        format: format,
-        bytesPerRow: plane.bytesPerRow,
+        format: InputImageFormat.nv21,
+        bytesPerRow: img.width,
       ),
     );
   }
 
   Future<void> _onFrame(CameraImage img) async {
+    stats.framesReceived++;
     final now = DateTime.now();
     if (_busy || now.difference(_lastProcessed) < _minFrameGap) return;
+    if (state != CameraState.running && state != CameraState.starting) return;
     _busy = true;
     _lastProcessed = now;
+    final sw = Stopwatch()..start();
     try {
       final input = _toInputImage(img);
       if (input == null) {
-        state = CameraState.error;
-        errorCode = 'unsupported_image_format';
-        notifyListeners();
+        stats.conversionFailures++;
+        _onFrameError();
         return;
       }
       final faces = await _detector!.processImage(input);
+      stats
+        ..lastLatencyMs = sw.elapsedMilliseconds
+        ..framesProcessed += 1
+        ..facesInLastFrame = faces.length
+        ..consecutiveErrors = 0;
       final rotated = _rotationDeg == 90 || _rotationDeg == 270;
       final w = (rotated ? img.height : img.width).toDouble();
       final h = (rotated ? img.width : img.height).toDouble();
-      if (faces.isEmpty) overlay = null;
-      final sample = faces.isEmpty ? FaceSample.noFace(now) : _toSample(_largest(faces), now, w, h);
+      final FaceSample sample;
+      if (faces.isEmpty) {
+        overlay = null;
+        stats
+          ..consecutiveNoFace += 1
+          ..clearFace();
+        sample = FaceSample.noFace(now);
+        _maybeProbeRotation();
+      } else {
+        if (!_faceEverFound) {
+          _faceEverFound = true;
+          stats.rotationLocked = true;
+          _log.add('mlkit: first face found, rotation $_rotationDeg locked');
+        }
+        if (stats.consecutiveNoFace >= 12) _log.add('mlkit: face reacquired after ${stats.consecutiveNoFace} frames');
+        stats
+          ..consecutiveNoFace = 0
+          ..framesWithFace += 1
+          ..lastFaceAt = now;
+        sample = _toSample(_largest(faces), now, w, h);
+      }
+      if (faces.isEmpty && stats.consecutiveNoFace == 12) _log.add('mlkit: face lost (12 frames)');
       _trackFps(now);
       onSample?.call(sample);
       notifyListeners();
-    } catch (_) {
-      // A single failed frame is not fatal; tracking status will degrade
-      // naturally if failures persist.
+    } catch (e) {
+      stats.detectorErrors++;
+      _recordError('process ${e.runtimeType}: ${e is PlatformException ? '${e.code} ${e.message}' : e}');
+      _onFrameError();
     } finally {
       _busy = false;
     }
+  }
+
+  void _onFrameError() {
+    stats.consecutiveErrors++;
+    if (stats.consecutiveErrors >= _maxConsecutiveErrors && state == CameraState.running) {
+      state = CameraState.error;
+      errorCode = 'frame_processing_failed';
+      _log.add('camera: $_maxConsecutiveErrors consecutive frame failures, stopping analysis');
+      final c = _controller;
+      if (c != null && c.value.isStreamingImages) unawaited(c.stopImageStream().catchError((_) {}));
+    }
+    notifyListeners();
+  }
+
+  void _maybeProbeRotation() {
+    if (_faceEverFound || _rotations.length < 2) return;
+    if (stats.consecutiveNoFace % _rotationProbeFrames != 0) return;
+    _rotationIdx = (_rotationIdx + 1) % _rotations.length;
+    stats.rotationUsed = _rotationDeg;
+    _log.add('mlkit: no face for $_rotationProbeFrames frames, trying rotation $_rotationDeg');
   }
 
   void _trackFps(DateTime now) {
@@ -190,17 +391,30 @@ class CameraFaceAnalyzer extends ChangeNotifier {
     final re = eyeAspectRatio(_pts(f, FaceContourType.rightEye));
     final ears = [le, re].whereType<double>().toList();
     final ear = ears.isEmpty ? null : ears.reduce((a, b) => a + b) / ears.length;
-    final probs = [f.leftEyeOpenProbability, f.rightEyeOpenProbability].whereType<double>().toList();
+    final lp = f.leftEyeOpenProbability, rp = f.rightEyeOpenProbability;
+    final probs = [lp, rp].whereType<double>().toList();
     final prob = probs.isEmpty ? null : probs.reduce((a, b) => a + b) / probs.length;
     final mar = mouthAspectRatio(_pts(f, FaceContourType.upperLipBottom), _pts(f, FaceContourType.lowerLipTop));
 
-    // Quality: face size, frontal pose and availability of eye data.
+    // Detection quality: face size and availability of eye data. Head pose is
+    // NOT penalised here: looking away is itself a signal; the tracker decides
+    // when the eyes are measurable.
     final sizeRatio = f.boundingBox.width / w;
     final sizeQ = ((sizeRatio - 0.12) / (0.28 - 0.12)).clamp(0.0, 1.0);
-    final yaw = (f.headEulerAngleY ?? 0).abs();
-    final poseQ = (1 - math.max(0.0, yaw - 25) / 25).clamp(0.0, 1.0);
     final eyeQ = (ear != null || prob != null) ? 1.0 : 0.0;
-    final quality = (0.2 + 0.8 * sizeQ) * poseQ * eyeQ;
+    final quality = (0.2 + 0.8 * sizeQ) * eyeQ;
+
+    stats
+      ..faceWidthRatio = sizeRatio
+      ..leftEyeOpen = lp
+      ..rightEyeOpen = rp
+      ..leftEar = le
+      ..rightEar = re
+      ..mar = mar
+      ..yaw = f.headEulerAngleY
+      ..pitch = f.headEulerAngleX
+      ..roll = f.headEulerAngleZ
+      ..quality = quality;
 
     final pts = <P2>[
       ..._pts(f, FaceContourType.face),
@@ -219,6 +433,10 @@ class CameraFaceAnalyzer extends ChangeNotifier {
       quality: quality,
       ear: ear,
       eyeOpenProbability: prob,
+      leftEyeOpenProbability: lp,
+      rightEyeOpenProbability: rp,
+      leftEar: le,
+      rightEar: re,
       mar: mar,
       pitch: f.headEulerAngleX,
       yaw: f.headEulerAngleY,

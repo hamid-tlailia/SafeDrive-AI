@@ -14,6 +14,7 @@ import '../../features/settings/domain/app_settings.dart';
 import '../../shared/widgets/attention_chart.dart';
 import '../../features/trips/data/trip_repository.dart';
 import '../../features/trips/domain/trip_models.dart';
+import '../diagnostics/diag_log.dart';
 import '../platform/native_bridge.dart';
 import '../utils/geo.dart';
 import 'location_service.dart';
@@ -54,6 +55,35 @@ class SessionController extends ChangeNotifier {
   DrivingStatus drivingStatus = const DrivingStatus(state: DrivingState.idle, confidence: 0, manual: false);
   AttentionSnapshot attention = AttentionSnapshot.initial(DateTime.now());
   DrowsinessState alertState = DrowsinessState.initial;
+
+  // --- Delivery verification (diagnostics) -------------------------------
+  /// Last alert raised by the engine and when.
+  DrowsinessLevel? lastAlertLevel;
+  DateTime? lastAlertAt;
+  String? lastAlertReasons;
+
+  /// Native confirmation of the last alarm start (null = no report received).
+  AlarmReport? lastAlarmReport;
+  DateTime? lastAlarmAt;
+  int alarmsStarted = 0;
+  int alarmsWithoutReport = 0;
+
+  Future<void> _startAlarm(String why, {required bool critical, required double volume, int stage = 0,
+      required bool vibrate, required bool sound}) async {
+    final r = await native.startAlarm(critical: critical, volume: volume, stage: stage, vibrate: vibrate, sound: sound);
+    alarmsStarted++;
+    lastAlarmAt = DateTime.now();
+    lastAlarmReport = r;
+    if (r == null) alarmsWithoutReport++;
+    diagLog.add('alarm[$why] ${critical ? 'critical' : 'early'} stage=$stage -> ${r ?? 'NO NATIVE REPORT'}');
+    notifyListeners();
+  }
+
+  /// Developer diagnostics: play the alarm without a detection.
+  Future<void> debugTestAlarm({required bool critical}) => _startAlarm('test',
+      critical: critical, volume: _settings.volume, vibrate: _settings.vibration, sound: true);
+
+  Future<void> debugStopAlarm() => native.stopAlarm();
   DeviceStatus device = const DeviceStatus();
   bool gpsAvailable = false;
   bool monitoringRequested = false;
@@ -244,10 +274,16 @@ class SessionController extends ChangeNotifier {
   }
 
   void _onFaceSample(FaceSample sample) {
+    final prevTracking = attention.tracking;
     attention = tracker.add(sample);
     final prev = alertState;
     alertState = drowsiness.update(attention);
     final now = attention.time;
+    if (attention.tracking != prevTracking) diagLog.add('tracker: ${prevTracking.name} -> ${attention.tracking.name}');
+    if (alertState.level != prev.level) {
+      diagLog.add('engine: level ${prev.level.name} -> ${alertState.level.name} '
+          'closure=${attention.currentClosureMs}ms openness=${attention.openness?.toStringAsFixed(2) ?? '-'}');
+    }
 
     if (_lastChartPoint == null || now.difference(_lastChartPoint!).inMilliseconds >= 500) {
       _lastChartPoint = now;
@@ -318,7 +354,11 @@ class SessionController extends ChangeNotifier {
     if (cur.newAlert) {
       final critical = cur.activeAlert == DrowsinessLevel.critical;
       if (critical) _criticalSince = now;
-      unawaited(native.startAlarm(
+      lastAlertLevel = cur.activeAlert;
+      lastAlertAt = now;
+      lastAlertReasons = cur.reasons.map((r) => r.name).join(',');
+      diagLog.add('engine: ALERT ${cur.activeAlert.name} reasons=$lastAlertReasons');
+      unawaited(_startAlarm('drowsiness',
         critical: critical,
         volume: _settings.volume,
         stage: cur.escalationStage,
@@ -338,7 +378,7 @@ class SessionController extends ChangeNotifier {
             : t.copyWith(earlyWarnings: t.earlyWarnings + 1);
       }
     } else if (cur.escalated) {
-      unawaited(native.startAlarm(
+      unawaited(_startAlarm('escalation',
         critical: true,
         volume: (_settings.volume + 0.1 * cur.escalationStage).clamp(0.0, 1.0),
         stage: cur.escalationStage,
@@ -374,7 +414,7 @@ class SessionController extends ChangeNotifier {
       if (a.confirmed) currentTrip = currentTrip!.copyWith(crashCandidates: currentTrip!.crashCandidates + 1);
     }
     if (a.confirmed && !emergency.isActive) {
-      unawaited(native.startAlarm(critical: true, volume: 1, vibrate: true, sound: true));
+      unawaited(_startAlarm('crash', critical: true, volume: 1, vibrate: true, sound: true));
       emergency.startCountdown(EmergencyTrigger.crash);
     }
     notifyListeners();

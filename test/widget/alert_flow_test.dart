@@ -1,6 +1,7 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:safedrive_ai/app.dart';
+import 'package:safedrive_ai/core/diagnostics/diag_log.dart';
 import 'package:safedrive_ai/core/platform/native_bridge.dart';
 import 'package:safedrive_ai/core/routing/app_scope.dart';
 import 'package:safedrive_ai/core/services/app_controller.dart';
@@ -8,7 +9,9 @@ import 'package:safedrive_ai/core/services/location_service.dart';
 import 'package:safedrive_ai/core/services/motion_service.dart';
 import 'package:safedrive_ai/core/services/session_controller.dart';
 import 'package:safedrive_ai/features/driver_monitoring/data/camera_face_analyzer.dart';
+import 'package:safedrive_ai/features/driver_monitoring/domain/face_metrics.dart';
 import 'package:safedrive_ai/features/drowsiness/domain/drowsiness_engine.dart';
+import 'package:safedrive_ai/features/drowsiness/presentation/alert_screens.dart';
 import 'package:safedrive_ai/features/emergency/data/contacts_repository.dart';
 import 'package:safedrive_ai/features/emergency/domain/emergency_models.dart';
 import 'package:safedrive_ai/features/emergency/domain/emergency_workflow.dart';
@@ -121,5 +124,44 @@ void main() {
     expect(s.alertState.activeAlert, DrowsinessLevel.normal);
     expect(find.text('تنبيه النعاس المبكر'), findsNothing);
     await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('eyes closed > 2 s: samples reach engine, native alarm and critical overlay', (tester) async {
+    final calls = <MethodCall>[];
+    const ch = MethodChannel('qa.safedrive/native');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, (c) async {
+      calls.add(c);
+      if (c.method == 'startAlarm') {
+        return {'soundRequested': true, 'soundPlaying': true, 'alarmVolume': 5, 'alarmVolumeMax': 7,
+            'vibrationRequested': true, 'vibrating': true};
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, null));
+    final (s, _, _) = await _pump(tester);
+    final feed = s.camera.onSample!;
+    final start = DateTime.now();
+    FaceSample f(int ms, double p) => FaceSample(
+        time: start.add(Duration(milliseconds: ms)), facePresent: true, quality: 0.9, ear: p > 0.5 ? 0.3 : 0.21,
+        eyeOpenProbability: p, leftEyeOpenProbability: p, rightEyeOpenProbability: p, mar: 0.1, pitch: 0, yaw: 0, roll: 0);
+    var ms = 0;
+    for (; ms < 10000; ms += 83) {
+      feed(f(ms, 0.95));
+    }
+    expect(s.attention.isTracking, isTrue);
+    expect(find.byType(CriticalAlertScreen), findsNothing);
+    for (final end = ms + 2300; ms < end; ms += 83) {
+      feed(f(ms, 0.04));
+    }
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(s.alertState.activeAlert, DrowsinessLevel.critical);
+    final alarm = calls.where((c) => c.method == 'startAlarm').toList();
+    expect(alarm, isNotEmpty);
+    expect((alarm.last.arguments as Map)['critical'], isTrue);
+    expect(s.lastAlarmReport?.audible, isTrue);
+    expect(find.byType(CriticalAlertScreen), findsOneWidget);
+    expect(uiAlertTrace.shown, 'critical');
   });
 }

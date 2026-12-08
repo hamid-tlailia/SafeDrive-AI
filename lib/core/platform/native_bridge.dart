@@ -77,14 +77,18 @@ class NativeBridge {
 
   Future<ActionStatus> placeCall(String phone) async => _status(await _call<String>('placeCall', {'phone': phone}));
 
-  Future<void> startAlarm({required bool critical, required double volume, int stage = 0, bool vibrate = true, bool sound = true}) =>
-      _call<void>('startAlarm', {
-        'critical': critical,
-        'volume': volume,
-        'stage': stage,
-        'vibrate': vibrate,
-        'sound': sound,
-      });
+  /// Starts the native alert. Returns what the OS actually did, or null if
+  /// the platform gave no report (call failed or not supported).
+  Future<AlarmReport?> startAlarm({required bool critical, required double volume, int stage = 0, bool vibrate = true, bool sound = true}) async {
+    final m = await _call<Map>('startAlarm', {
+      'critical': critical,
+      'volume': volume,
+      'stage': stage,
+      'vibrate': vibrate,
+      'sound': sound,
+    });
+    return m == null ? null : AlarmReport.fromMap(m.cast<Object?, Object?>());
+  }
 
   Future<void> stopAlarm() => _call<void>('stopAlarm');
 
@@ -135,4 +139,51 @@ class NativeBridge {
         return ActivityReading(type, (m['confidence'] as num?)?.toInt() ?? 0,
             DateTime.fromMillisecondsSinceEpoch((m['time'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch));
       });
+}
+
+/// Native confirmation of an alert: what was really played/vibrated.
+class AlarmReport {
+  const AlarmReport({
+    this.soundRequested = false,
+    this.soundPlaying = false,
+    this.vibrationRequested = false,
+    this.vibrating = false,
+    this.alarmVolume,
+    this.alarmVolumeMax,
+    this.ringerMode,
+    this.error,
+  });
+
+  factory AlarmReport.fromMap(Map<Object?, Object?> m) => AlarmReport(
+        soundRequested: m['soundRequested'] == true,
+        soundPlaying: m['soundPlaying'] == true,
+        vibrationRequested: m['vibrationRequested'] == true,
+        vibrating: m['vibrating'] == true,
+        alarmVolume: (m['alarmVolume'] as num?)?.toInt(),
+        alarmVolumeMax: (m['alarmVolumeMax'] as num?)?.toInt(),
+        ringerMode: (m['ringerMode'] as num?)?.toInt(),
+        error: [m['soundError'], m['vibrationError']].whereType<String>().join(',').ifEmptyNull,
+      );
+
+  final bool soundRequested;
+  final bool soundPlaying;
+  final bool vibrationRequested;
+  final bool vibrating;
+  final int? alarmVolume;
+  final int? alarmVolumeMax;
+  final int? ringerMode;
+  final String? error;
+
+  /// Sound playing on a stream whose volume is 0 is not audible.
+  bool get audible => soundPlaying && (alarmVolume ?? 1) > 0;
+
+  @override
+  String toString() => 'sound=${soundRequested ? (soundPlaying ? 'playing' : 'NOT playing') : 'off'} '
+      'alarmVol=${alarmVolume ?? '?'}/${alarmVolumeMax ?? '?'} '
+      'vibration=${vibrationRequested ? (vibrating ? 'on' : 'NOT started') : 'off'}'
+      '${error == null ? '' : ' error=$error'}';
+}
+
+extension on String {
+  String? get ifEmptyNull => isEmpty ? null : this;
 }

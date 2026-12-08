@@ -7,6 +7,9 @@ enum TrackingStatus { notStarted, ok, noFace, lowQuality }
 
 enum HeadState { unknown, centered, down, away }
 
+/// Which signal produced [AttentionSnapshot.openness].
+enum OpennessSource { none, classifier, ear }
+
 /// Aggregated, real-time attention metrics derived from [FaceSample]s.
 class AttentionSnapshot {
   const AttentionSnapshot({
@@ -24,6 +27,9 @@ class AttentionSnapshot {
     this.attentionScore,
     this.longClosures = 0,
     this.yawning = false,
+    this.opennessSource = OpennessSource.none,
+    this.earRatio,
+    this.eyesMeasurable = false,
   });
 
   factory AttentionSnapshot.initial(DateTime t) =>
@@ -51,6 +57,16 @@ class AttentionSnapshot {
   final int longClosures;
   final bool yawning;
 
+  /// Signal used for [openness] on this frame.
+  final OpennessSource opennessSource;
+
+  /// Current EAR divided by the calibrated open-eye EAR (diagnostics).
+  final double? earRatio;
+
+  /// Whether the eyes could be measured on this frame (face valid and
+  /// near-frontal). Head pose may still be tracked when this is false.
+  final bool eyesMeasurable;
+
   bool get isTracking => tracking == TrackingStatus.ok;
 }
 
@@ -64,9 +80,13 @@ class _Frame {
 /// Converts a stream of face samples into attention metrics: eye openness,
 /// blinks, closure duration, PERCLOS, yawns, nods and head orientation.
 ///
-/// The tracker self-calibrates: eye openness is measured relative to the
-/// driver's own open-eye EAR (80th percentile of recent open-eye frames) and
-/// head pose relative to a slowly adapting neutral pose.
+/// Eye openness: ML Kit's eye-open classifier is the primary signal (mean of
+/// both eyes). Contour EAR is only a fallback when the classifier is absent,
+/// because ML Kit eye contours often do not collapse when the eyes are shut;
+/// averaging the two let an unreliable contour mask a confident "closed".
+/// EAR is measured relative to the driver's own open-eye EAR (80th
+/// percentile of recent open-eye frames). Head pose is relative to a slowly
+/// adapting neutral pose. Missing data never extends a closure.
 class AttentionTracker {
   AttentionTracker({DrowsinessConfig config = const DrowsinessConfig()}) : _cfg = config;
 
@@ -83,6 +103,7 @@ class AttentionTracker {
   DateTime? _lastValid;
   bool _lastFacePresent = false;
   DateTime? _closureStart;
+  DateTime? _lastClosedAt;
   DateTime? _yawnStart;
   DateTime? _headDownStart;
   DateTime? _awayStart;
@@ -98,13 +119,15 @@ class AttentionTracker {
     _blinks.clear();
     _yawns.clear();
     _nods.clear();
-    _start = _lastValid = _closureStart = _yawnStart = _headDownStart = _awayStart = null;
+    _start = _lastValid = _closureStart = _lastClosedAt = _yawnStart = _headDownStart = _awayStart = null;
     _basePitch = _baseYaw = _cachedBaseEar = null;
     _lastFacePresent = false;
     _longClosures = 0;
   }
 
   double? get baselineEar => _cachedBaseEar;
+  double get minQuality => _cfg.minQuality;
+  double get closedThreshold => _cfg.eyeClosedOpenness;
 
   AttentionSnapshot add(FaceSample s) {
     final t = s.time;
@@ -128,37 +151,55 @@ class AttentionTracker {
       _baselineDirty = 0;
     }
 
+    final earRatio = (s.ear != null && _cachedBaseEar != null && _cachedBaseEar! > 0)
+        ? (s.ear! / _cachedBaseEar!).clamp(0.0, 1.0)
+        : null;
+
+    // Eyes are only measurable on a valid, near-frontal face. A large yaw
+    // relative to the driver's neutral pose makes both eye signals unreliable.
+    final relYaw = (s.yaw != null && _baseYaw != null) ? (s.yaw! - _baseYaw!).abs() : (s.yaw?.abs() ?? 0);
+    final eyesMeasurable = valid && relYaw < _cfg.distractionYawDeg;
+
     double? openness;
-    if (valid) {
-      final parts = <double>[];
-      if (s.ear != null && _cachedBaseEar != null && _cachedBaseEar! > 0) {
-        parts.add((s.ear! / _cachedBaseEar!).clamp(0.0, 1.0));
+    var source = OpennessSource.none;
+    if (eyesMeasurable) {
+      final probs = [s.leftEyeOpenProbability, s.rightEyeOpenProbability].whereType<double>().toList();
+      if (probs.isEmpty && s.eyeOpenProbability != null) probs.add(s.eyeOpenProbability!);
+      if (probs.isNotEmpty) {
+        openness = (probs.reduce((a, b) => a + b) / probs.length).clamp(0.0, 1.0);
+        source = OpennessSource.classifier;
+      } else if (earRatio != null) {
+        openness = earRatio;
+        source = OpennessSource.ear;
       }
-      if (s.eyeOpenProbability != null) parts.add(s.eyeOpenProbability!.clamp(0.0, 1.0));
-      if (parts.isNotEmpty) openness = parts.reduce((a, b) => a + b) / parts.length;
     }
     final closed = openness != null && openness < _cfg.eyeClosedOpenness;
 
     // --- Closure episodes ---------------------------------------------
+    // Duration runs only between measured closed frames: frames where the
+    // eyes could not be seen never extend it.
     if (closed) {
       _closureStart ??= t;
-    } else if (valid && openness != null && _closureStart != null) {
-      final d = t.difference(_closureStart!).inMilliseconds;
+      _lastClosedAt = t;
+    } else if (openness != null && _closureStart != null) {
+      final d = _lastClosedAt!.difference(_closureStart!).inMilliseconds;
       if (d <= _cfg.blinkMaxMs) {
         _blinks.add(t);
       } else if (d >= _cfg.earlyClosureMs) {
         _longClosures++;
       }
-      _closureStart = null;
-    } else if (!valid && _closureStart != null && _lastValid != null &&
-        t.difference(_lastValid!).inMilliseconds > _cfg.trackingLostMs) {
-      // Cannot see the eyes any more: do not extrapolate a closure.
-      _closureStart = null;
+      _closureStart = _lastClosedAt = null;
+    } else if (openness == null && _closureStart != null &&
+        t.difference(_lastClosedAt!).inMilliseconds > _cfg.trackingLostMs) {
+      // Eyes not visible for too long: end the episode without counting it.
+      _closureStart = _lastClosedAt = null;
     }
-    final closureMs = _closureStart == null ? 0 : t.difference(_closureStart!).inMilliseconds;
+    final closureMs = (closed && _closureStart != null)
+        ? _lastClosedAt!.difference(_closureStart!).inMilliseconds
+        : 0;
 
     // --- PERCLOS --------------------------------------------------------
-    _frames.add(_Frame(t, valid && openness != null, closed));
+    _frames.add(_Frame(t, openness != null, closed));
     final window = Duration(seconds: _cfg.perclosWindowSec);
     while (_frames.isNotEmpty && t.difference(_frames.first.t) > window) {
       _frames.removeFirst();
@@ -267,6 +308,9 @@ class AttentionTracker {
       attentionScore: score,
       longClosures: _longClosures,
       yawning: yawning,
+      opennessSource: source,
+      earRatio: earRatio,
+      eyesMeasurable: eyesMeasurable,
     );
   }
 

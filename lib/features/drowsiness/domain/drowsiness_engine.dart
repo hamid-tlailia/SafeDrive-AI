@@ -134,9 +134,12 @@ class DrowsinessEngine {
       }
     } else if (active == DrowsinessLevel.normal && early.isNotEmpty) {
       final persisted = now.difference(_earlySince!).inMilliseconds >= _cfg.earlyPersistenceMs;
-      // A long closure is already time-qualified; two distinct signals are
-      // corroborating evidence — neither needs the extra persistence wait.
-      final immediate = early.contains(DrowsinessReason.prolongedClosure) || early.length >= 2;
+      // A long closure and looking away are already time-qualified (they
+      // need earlyClosureMs / distractionMs to fire); two distinct signals are
+      // corroborating evidence — none of these needs the extra persistence wait.
+      final immediate = early.contains(DrowsinessReason.prolongedClosure) ||
+          early.contains(DrowsinessReason.distraction) ||
+          early.length >= 2;
       final cooledDown = _earlyCooldownUntil == null || now.isAfter(_earlyCooldownUntil!);
       if ((persisted || immediate) && cooledDown) {
         active = DrowsinessLevel.early;

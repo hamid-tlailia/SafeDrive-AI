@@ -50,6 +50,10 @@ class FaceSample {
     this.quality = 0,
     this.ear,
     this.eyeOpenProbability,
+    this.leftEyeOpenProbability,
+    this.rightEyeOpenProbability,
+    this.leftEar,
+    this.rightEar,
     this.mar,
     this.pitch,
     this.yaw,
@@ -61,6 +65,10 @@ class FaceSample {
         quality = 0,
         ear = null,
         eyeOpenProbability = null,
+        leftEyeOpenProbability = null,
+        rightEyeOpenProbability = null,
+        leftEar = null,
+        rightEar = null,
         mar = null,
         pitch = null,
         yaw = null,
@@ -78,6 +86,14 @@ class FaceSample {
 
   /// Average ML Kit eye-open probability of both eyes.
   final double? eyeOpenProbability;
+
+  /// Per-eye ML Kit classifier output (subject's left/right), if available.
+  final double? leftEyeOpenProbability;
+  final double? rightEyeOpenProbability;
+
+  /// Per-eye EAR from contours, if available (diagnostics).
+  final double? leftEar;
+  final double? rightEar;
   final double? mar;
 
   /// Head pitch in degrees (positive = looking up), yaw, roll.
