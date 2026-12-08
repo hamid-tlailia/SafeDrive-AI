@@ -1,6 +1,7 @@
 # SafeDrive AI: Engineering Audit & Validation Report (v1.1.0)
 
-Status: **round 1 of device validation pending.** Nothing in this report is device-verified
+Status: **device round 1 partially received.** The camera → ML Kit → tracker stages PASS on the
+Galaxy S25 Ultra. Alert delivery is still unconfirmed (the shared report was truncated). Nothing in this report is device-verified
 yet. The diagnostic APK in this release exists to collect that evidence.
 
 ## 1. Reported problem
@@ -98,8 +99,9 @@ must be measured on the device.
 
 | Feature | Automated | Device | Status |
 |---|---|---|---|
-| Camera → ML Kit frame pipeline | conversion unit tests | not yet | **NOT TESTED** |
-| Prolonged eye-closure alert (critical acceptance criterion) | 16 scenarios + E2E widget test | not yet | **NOT TESTED**, pending diagnostic round 1 |
+| Camera → ML Kit frame pipeline | conversion unit tests | report R1: 419 processed, 410 with a face, 0 errors, 10.5 fps | **PASS** |
+| Face / eye measurement | unit scenarios | R1: prob L/R 0.99/1.00, EAR 0.32, quality 1.00 | **PASS** (eyes open, good light) |
+| Prolonged eye-closure alert (critical acceptance criterion) | 16 scenarios + E2E widget test | R1: one closure ≥1 s measured (`long=1`); engine/delivery lines truncated | **NOT YET CONFIRMED** |
 | Blink / PERCLOS / yawn / nod / head pose | unit scenarios | not yet | NOT TESTED |
 | Alarm audible on the ALARM stream | report parsing tested | not yet | NOT TESTED |
 | Alert overlay delivery | widget test | not yet | NOT TESTED |
@@ -180,3 +182,22 @@ Per the instruction "do not begin unrelated feature development before resolving
 - `README.md`
 - `docs/TESTING.md`
 - `docs/FEATURE_REPORT.md`
+
+## 10. Device evidence log
+
+### Round 1: 2026-12-08, Galaxy S25 Ultra, diagnostic APK 1.1.0 (user report)
+
+```
+camera=running err=null preview=720x480 sensor=270 rot=270 locked=true
+frame=nv21/17 planes=1 720x480 bytes=541392
+received=1255 processed=419 withFace=410 fps=10.5 latency=45ms convFail=0 detErr=0 lastError=null
+face: n=1 width=0.59 probL=0.99 probR=1.00 earL=0.319 earR=0.324 mar=0.03 yaw=-2 pitch=9 q=1.00
+tracker: ok eyes=true base=0.309 ratio=1.00 open=0.99(classifier) closure=0ms perclos=0.06 bpm=1 long=1
+engine: level=normal alert=   <- report truncated here
+```
+
+Conclusions:
+- The frame format (single-plane NV21) and the rotation (270°, locked on the first candidate) were correct all along. They were **not** the 1.0.0 cause.
+- The only behavioural change in the ML Kit call path between 1.0.0 (FPS 0) and 1.1.0 (0 errors) is the R8 keep rules. R8 full-mode shrinking of ML Kit is therefore the most probable 1.0.0 root cause. This is an inference by elimination; the 1.0.0 mapping was overwritten, so it is not proven directly.
+- Measured blink rate is low (1–5/min, against a typical 10–20). A ~100–150 ms blink spans only 1–2 analysed frames at ~10 fps, so some blinks are likely missed. This affects blink and PERCLOS statistics, not the ≥1 s closure alerts. Re-check with test D5 (count your own blinks for 60 s). No threshold change without that evidence.
+- Pending: the engine, delivery and log sections of the report; whether the alert was seen, heard and felt.
