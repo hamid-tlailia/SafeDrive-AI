@@ -121,6 +121,12 @@ class SessionController extends ChangeNotifier {
   DateTime? _lastChartPoint;
   RoutePoint? _lastRoute;
   SpeedReading? _lastGps;
+  // Diagnostics: last speed reading (any accuracy) and eye-closure tracking.
+  double? _lastSpeedMps;
+  double? _lastSpeedAccMps;
+  int _prevClosureMs = 0;
+  DrowsinessLevel _closurePeak = DrowsinessLevel.normal;
+  int _sessionMaxClosureMs = 0;
   double _distance = 0;
   double _maxSpeed = 0;
   double _speedSum = 0;
@@ -323,6 +329,8 @@ class SessionController extends ChangeNotifier {
   // ---------------------------------------------------------------------
 
   void _onGps(SpeedReading r) {
+    _lastSpeedMps = r.speedMps;
+    _lastSpeedAccMps = r.speedAccuracyMps;
     motionContext.onSpeed(r.speedMps, r.speedAccuracyMps, r.time);
     driving.onSpeed(r.speedMps, r.speedAccuracyMps, r.time);
     crash.onSpeed(r.speedMps, r.time);
@@ -353,6 +361,26 @@ class SessionController extends ChangeNotifier {
     }
   }
 
+  /// Diagnostics: one log line per eye closure of 0.7 s or more, with the
+  /// alert decision at that moment, so a report proves what happened to each
+  /// closure (blocked without a trip, counted, orange, red).
+  void _logClosure(MotionContext motion) {
+    final ms = attention.currentClosureMs;
+    if (ms > 0) {
+      if (alertState.level.index > _closurePeak.index) _closurePeak = alertState.level;
+    } else if (_prevClosureMs >= 700) {
+      final secs = (_prevClosureMs / 1000).toStringAsFixed(1);
+      if (isSessionActive) {
+        _sessionMaxClosureMs = _prevClosureMs > _sessionMaxClosureMs ? _prevClosureMs : _sessionMaxClosureMs;
+      }
+      diagLog.add('eyes closed ${secs}s: gate=${alertState.gate.name} motion=${motion.name} '
+          'peak=${_closurePeak.name} long(5min)=${attention.longClosuresInWindow} '
+          'tracking=${attention.tracking.name}');
+    }
+    if (ms == 0) _closurePeak = DrowsinessLevel.normal;
+    _prevClosureMs = ms;
+  }
+
   void _onAccel(double x, double y, double z, DateTime t) {
     if (_settings.crashDetection && isSessionActive) crash.onAccelerometer(x, y, z, t);
   }
@@ -366,7 +394,14 @@ class SessionController extends ChangeNotifier {
     // Alerts are authorized only during a confirmed driving session. Face
     // tracking itself keeps running for the monitoring screen.
     alertState = drowsiness.update(attention, motion: motion, sessionActive: isSessionActive);
-    if (motion != prev.motion) diagLog.add('motion: ${prev.motion.name} -> ${motion.name}');
+    if (motion != prev.motion) {
+      final v = _lastSpeedMps;
+      final acc = _lastSpeedAccMps;
+      diagLog.add('motion: ${prev.motion.name} -> ${motion.name} '
+          '(last gps ${v == null ? '-' : '${mpsToKmh(v).toStringAsFixed(1)}km/h'} '
+          'acc=${acc == null ? '-' : '${acc.toStringAsFixed(1)}m/s'})');
+    }
+    _logClosure(motion);
     if (alertState.gate != prev.gate) diagLog.add('alert gate: ${prev.gate.name} -> ${alertState.gate.name}');
     if (attention.tracking != prevTracking) diagLog.add('tracker: ${prevTracking.name} -> ${attention.tracking.name}');
     if (alertState.level != prev.level) {
@@ -403,7 +438,9 @@ class SessionController extends ChangeNotifier {
     if (_settings.autoDetectDriving && _sensorsOn && !isSessionActive &&
         (st.state == DrivingState.idle || st.state == DrivingState.ended) &&
         (_lastVehicleActivityAt == null || now.difference(_lastVehicleActivityAt!) >= sensorIdleOff)) {
-      diagLog.add('sensors off: no vehicle activity for ${sensorIdleOff.inMinutes} min');
+      diagLog.add(_lastVehicleActivityAt == null
+          ? 'sensors off: GPS stopped (no vehicle activity reported)'
+          : 'sensors off: no vehicle activity for ${sensorIdleOff.inMinutes} min');
       unawaited(_stopSensors());
     }
 
@@ -433,6 +470,7 @@ class SessionController extends ChangeNotifier {
       tracker.resetEvidence();
       await _clearAlerts('session started');
       diagLog.add('session started (${st.manual ? 'manual' : 'automatic'}), evidence reset');
+      _sessionMaxClosureMs = 0;
       await _startTrip(st.manual);
       await native.setSessionActive(true);
       await native.startForegroundService(camera: isMonitoring);
@@ -442,7 +480,10 @@ class SessionController extends ChangeNotifier {
         await startMonitoring();
       }
     } else if (st.event == DrivingEvent.ended) {
-      diagLog.add('session ended');
+      diagLog.add('session ended: long closures=${attention.longClosures} '
+          'max closure=${(_sessionMaxClosureMs / 1000).toStringAsFixed(1)}s '
+          'blinks/min=${attention.blinksPerMinute?.toStringAsFixed(1) ?? '-'} '
+          'perclos=${attention.perclos == null ? '-' : '${(attention.perclos! * 100).toStringAsFixed(0)}%'}');
       await _clearAlerts('session ended');
       tracker.resetEvidence();
       await _endTrip();

@@ -76,6 +76,15 @@ the engine section shows **ALERT DECISION** (BLOCKED / AUTHORIZED and why).
 | S9 | Normal blinking 60 s during B | No alert |
 | S10 | Tap **Share report** and send it | — |
 
+Since build 1.3.0 (rev 2) the report log has one line per eye closure of 0.7 s or more, e.g.
+`eyes closed 3.1s: gate=noSession motion=unknown peak=normal long(5min)=1 tracking=ok`.
+`gate=noSession` + `peak=normal` proves S1; `gate=authorized` + `peak=critical` proves S5.
+Each motion change shows the GPS speed and accuracy that caused it, and each trip ends with
+`session ended: long closures=… max closure=… blinks/min=… perclos=…`.
+**Keep each trip (button B) at least 2 minutes** so S3–S5 and the blink rate fit in one trip.
+Indoors, GPS speed jitter can briefly read 5–10 km/h; the app then counts as "moving"
+(safety-first). Do S3 outdoors with a clear sky view, or note the motion lines in the report.
+
 **Auto-detection (only as a passenger, or let someone else drive; never test while you drive):**
 with the app open on the dashboard, watch "Checking for a vehicle" → "Driving confirmed" after
 ~30–60 s above 15–25 km/h, "Temporary stop" at lights, and "Trip ended" a few minutes after parking.

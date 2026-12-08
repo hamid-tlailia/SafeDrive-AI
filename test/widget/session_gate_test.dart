@@ -113,6 +113,34 @@ void main() {
     expect(find.byType(EarlyWarningScreen), findsNothing);
   });
 
+  testWidgets('diagnostics log every closure with its alert decision, and a session summary', (tester) async {
+    final (s, _) = await _pump(tester);
+    diagLog.clear();
+    final f = _Feed(s)
+      ..open(10000)
+      ..closed(3100)
+      ..open(1000)
+      ..closed(250) // a blink is not logged
+      ..open(1000);
+    var closures = diagLog.lines.where((l) => l.contains('eyes closed')).toList();
+    expect(closures, hasLength(1));
+    expect(closures.single, contains('gate=noSession'));
+    expect(closures.single, contains('peak=normal'));
+
+    await tester.runAsync(() => s.debugApplyDriving(_started));
+    f
+      ..open(500)
+      ..closed(1300)
+      ..open(1000);
+    closures = diagLog.lines.where((l) => l.contains('eyes closed')).toList();
+    expect(closures, hasLength(2));
+    expect(closures.last, contains('gate=authorized'));
+    await tester.runAsync(() => s.debugApplyDriving(_ended));
+    final summary = diagLog.lines.lastWhere((l) => l.contains('session ended'));
+    expect(summary, contains('long closures=1'));
+    expect(summary, contains('max closure=1.'));
+  });
+
   testWidgets('parked closures before a session do not accumulate into a driving alert', (tester) async {
     final (s, calls) = await _pump(tester);
     final f = _Feed(s)
