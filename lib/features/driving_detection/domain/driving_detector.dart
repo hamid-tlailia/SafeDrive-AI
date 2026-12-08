@@ -79,6 +79,14 @@ class DrivingDetector {
   DateTime? _stoppingSince;
   double _confidence = 0;
 
+  /// After a manual stop, auto-start is suppressed until the vehicle has
+  /// been stationary for [suppressClearSec] (the driver chose to stop
+  /// monitoring this trip).
+  bool _suppressed = false;
+  DateTime? _stillSince;
+  static const suppressClearSec = 60;
+  bool get suppressed => _suppressed;
+
   DrivingState get state => _state;
   bool get manual => _manual;
 
@@ -106,6 +114,7 @@ class DrivingDetector {
 
   DrivingStatus startManual(DateTime t) {
     _manual = true;
+    _suppressed = false;
     final wasDriving = _state == DrivingState.driving || _state == DrivingState.stopping;
     _state = DrivingState.driving;
     return _status(wasDriving ? DrivingEvent.none : DrivingEvent.started);
@@ -116,6 +125,10 @@ class DrivingDetector {
     _manual = false;
     _state = DrivingState.idle;
     _candidateSince = _stoppingSince = null;
+    if (was) {
+      _suppressed = true;
+      _stillSince = null;
+    }
     return _status(was ? DrivingEvent.ended : DrivingEvent.none);
   }
 
@@ -167,7 +180,16 @@ class DrivingDetector {
     switch (_state) {
       case DrivingState.idle:
       case DrivingState.candidate:
-        if (_confidence >= config.startThreshold) {
+        if (_suppressed) {
+          if (_isStationary(t)) {
+            _stillSince ??= t;
+            if (t.difference(_stillSince!).inSeconds >= suppressClearSec) _suppressed = false;
+          } else {
+            _stillSince = null;
+          }
+          _state = DrivingState.idle;
+          _candidateSince = null;
+        } else if (_confidence >= config.startThreshold) {
           _candidateSince ??= t;
           _state = DrivingState.candidate;
           final need = _speedOnly(t) ? config.speedOnlyPersistenceSec : config.startPersistenceSec;

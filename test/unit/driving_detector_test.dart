@@ -95,4 +95,34 @@ void main() {
     }
     expect(d.stopManual(at(600)).event, DrivingEvent.ended);
   });
+
+  test('manual stop suppresses auto-restart until vehicle has stopped', () {
+    final d = DrivingDetector();
+    for (var i = 0; i <= 25; i++) {
+      d.onActivity(ActivityType.inVehicle, 90, at(i));
+      d.onSpeed(15, 1, at(i));
+      d.tick(at(i));
+    }
+    expect(d.state, DrivingState.driving);
+    d.stopManual(at(26));
+    for (var i = 27; i <= 120; i++) {
+      d.onActivity(ActivityType.inVehicle, 90, at(i));
+      d.onSpeed(15, 1, at(i));
+      expect(d.tick(at(i)).event, DrivingEvent.none);
+    }
+    // Parked for > 60 s, then a new drive starts normally.
+    for (var i = 121; i <= 190; i++) {
+      d.onActivity(ActivityType.still, 90, at(i));
+      d.onSpeed(0, 1, at(i));
+      d.tick(at(i));
+    }
+    expect(d.suppressed, isFalse);
+    DrivingEvent ev = DrivingEvent.none;
+    for (var i = 191; i <= 220 && ev == DrivingEvent.none; i++) {
+      d.onActivity(ActivityType.inVehicle, 90, at(i));
+      d.onSpeed(15, 1, at(i));
+      ev = d.tick(at(i)).event;
+    }
+    expect(ev, DrivingEvent.started);
+  });
 }

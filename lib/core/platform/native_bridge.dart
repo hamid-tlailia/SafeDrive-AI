@@ -1,0 +1,138 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+
+import '../../features/driving_detection/domain/driving_detector.dart';
+import '../../features/emergency/domain/emergency_models.dart';
+
+class DeviceStatus {
+  const DeviceStatus({this.batteryPercent, this.charging, this.thermal, this.powerSave});
+  final int? batteryPercent;
+  final bool? charging;
+
+  /// Android PowerManager thermal status 0 (none) … 6 (shutdown); iOS 0..3.
+  final int? thermal;
+  final bool? powerSave;
+
+  bool get isHot => (thermal ?? 0) >= 3;
+  bool get isLowBattery => (batteryPercent ?? 100) <= 15 && charging != true;
+}
+
+class ActivityReading {
+  const ActivityReading(this.type, this.confidence, this.time);
+  final ActivityType type;
+  final int confidence;
+  final DateTime time;
+}
+
+class NativeCapabilities {
+  const NativeCapabilities({this.hasTelephony = false, this.canSendSms = false, this.canCall = false});
+  final bool hasTelephony;
+  final bool canSendSms;
+  final bool canCall;
+}
+
+/// Thin typed wrapper around the app's own platform channels
+/// (android/app/src/main/kotlin/.../NativeBridge.kt, ios/Runner/NativeBridge.swift).
+/// Every method fails safe: on error it reports "unavailable"/false rather
+/// than pretending success.
+class NativeBridge {
+  NativeBridge({MethodChannel? channel, EventChannel? activity})
+      : _ch = channel ?? const MethodChannel('qa.safedrive/native'),
+        _activity = activity ?? const EventChannel('qa.safedrive/activity');
+
+  final MethodChannel _ch;
+  final EventChannel _activity;
+
+  Future<T?> _call<T>(String m, [Map<String, Object?>? args]) async {
+    try {
+      return await _ch.invokeMethod<T>(m, args);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<NativeCapabilities> capabilities() async {
+    final m = await _call<Map>('capabilities');
+    if (m == null) return const NativeCapabilities();
+    return NativeCapabilities(
+      hasTelephony: m['hasTelephony'] == true,
+      canSendSms: m['canSendSms'] == true,
+      canCall: m['canCall'] == true,
+    );
+  }
+
+  static ActionStatus _status(String? s) => switch (s) {
+        'success' => ActionStatus.success,
+        'needsUser' => ActionStatus.needsUser,
+        'unavailable' || null => ActionStatus.unavailable,
+        _ => ActionStatus.failed,
+      };
+
+  /// Resolves only when Android's SMS "sent" broadcast reports a result.
+  Future<ActionStatus> sendSms(String phone, String message) async =>
+      _status(await _call<String>('sendSms', {'phone': phone, 'message': message}));
+
+  Future<ActionStatus> placeCall(String phone) async => _status(await _call<String>('placeCall', {'phone': phone}));
+
+  Future<void> startAlarm({required bool critical, required double volume, int stage = 0, bool vibrate = true, bool sound = true}) =>
+      _call<void>('startAlarm', {
+        'critical': critical,
+        'volume': volume,
+        'stage': stage,
+        'vibrate': vibrate,
+        'sound': sound,
+      });
+
+  Future<void> stopAlarm() => _call<void>('stopAlarm');
+
+  /// Foreground service keeps sensors/GPS/camera alive with a visible
+  /// notification while a session is active. Must be called while the app
+  /// is in the foreground (Android 14+ restriction for camera FGS).
+  Future<bool> startForegroundService({required bool camera}) async =>
+      (await _call<bool>('startForegroundService', {'camera': camera})) ?? false;
+
+  Future<void> stopForegroundService() => _call<void>('stopForegroundService');
+
+  Future<void> setKeepScreenOn(bool on) => _call<void>('setKeepScreenOn', {'on': on});
+
+  Future<DeviceStatus> deviceStatus() async {
+    final m = await _call<Map>('deviceStatus');
+    if (m == null) return const DeviceStatus();
+    return DeviceStatus(
+      batteryPercent: m['battery'] as int?,
+      charging: m['charging'] as bool?,
+      thermal: m['thermal'] as int?,
+      powerSave: m['powerSave'] as bool?,
+    );
+  }
+
+  /// Enables OS activity recognition. When the app is not running, Android
+  /// shows a "driving detected" notification instead (camera cannot be
+  /// started from the background).
+  Future<bool> setActivityRecognition(bool enabled) async =>
+      (await _call<bool>('setActivityRecognition', {'enabled': enabled})) ?? false;
+
+  Future<void> setSessionActive(bool active) => _call<void>('setSessionActive', {'active': active});
+
+  /// Returns 'start_monitoring' if the app was opened from the driving
+  /// notification, then clears it.
+  Future<String?> consumeLaunchAction() => _call<String>('consumeLaunchAction');
+
+  Future<void> shareText(String text) => _call<void>('shareText', {'text': text});
+
+  Stream<ActivityReading> activityStream() => _activity.receiveBroadcastStream().map((e) {
+        final m = (e as Map).cast<String, Object?>();
+        final type = switch (m['type']) {
+          'vehicle' => ActivityType.inVehicle,
+          'bicycle' => ActivityType.onBicycle,
+          'foot' => ActivityType.onFoot,
+          'still' => ActivityType.still,
+          _ => ActivityType.unknown,
+        };
+        return ActivityReading(type, (m['confidence'] as num?)?.toInt() ?? 0,
+            DateTime.fromMillisecondsSinceEpoch((m['time'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch));
+      });
+}

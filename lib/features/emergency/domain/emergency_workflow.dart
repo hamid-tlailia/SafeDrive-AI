@@ -198,6 +198,9 @@ class EmergencyWorkflow extends ChangeNotifier {
 
     final contacts = [...await contactsLoader()]..sort((a, b) => a.priority.compareTo(b.priority));
     _results = contacts.map((c) => ContactResult(contact: c)).toList();
+    if (config.callPrimaryContact && _results.isNotEmpty) {
+      _results[0] = _results[0].copyWith(call: ActionStatus.pending);
+    }
     _noContacts = contacts.isEmpty;
 
     try {

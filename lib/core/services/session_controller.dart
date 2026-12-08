@@ -1,0 +1,468 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../features/crash_detection/domain/crash_detector.dart';
+import '../../features/driver_monitoring/data/camera_face_analyzer.dart';
+import '../../features/driver_monitoring/domain/attention_tracker.dart';
+import '../../features/driver_monitoring/domain/face_metrics.dart';
+import '../../features/drowsiness/domain/drowsiness_engine.dart';
+import '../../features/driving_detection/domain/driving_detector.dart';
+import '../../features/emergency/domain/emergency_models.dart';
+import '../../features/emergency/domain/emergency_workflow.dart';
+import '../../features/settings/domain/app_settings.dart';
+import '../../shared/widgets/attention_chart.dart';
+import '../../features/trips/data/trip_repository.dart';
+import '../../features/trips/domain/trip_models.dart';
+import '../platform/native_bridge.dart';
+import '../utils/geo.dart';
+import 'location_service.dart';
+import 'motion_service.dart';
+
+/// Orchestrates a driving session: driving detection, sensors, camera
+/// monitoring, drowsiness alerts, crash candidates and trip recording.
+/// UI listens to this object; screens contain no business logic.
+class SessionController extends ChangeNotifier {
+  SessionController({
+    required this.native,
+    required this.location,
+    required this.motion,
+    required this.camera,
+    required this.trips,
+    required this.emergency,
+  }) {
+    camera.onSample = _onFaceSample;
+    motion.onAccel = _onAccel;
+    motion.onGyro = (x, y, z, t) => crash.onGyroscope(x, y, z, t);
+  }
+
+  final NativeBridge native;
+  final LocationService location;
+  final MotionService motion;
+  final CameraFaceAnalyzer camera;
+  final TripRepository trips;
+  final EmergencyWorkflow emergency;
+
+  final driving = DrivingDetector();
+  final tracker = AttentionTracker();
+  final drowsiness = DrowsinessEngine();
+  final crash = CrashDetector();
+
+  AppSettings _settings = const AppSettings();
+  AppSettings get settings => _settings;
+
+  DrivingStatus drivingStatus = const DrivingStatus(state: DrivingState.idle, confidence: 0, manual: false);
+  AttentionSnapshot attention = AttentionSnapshot.initial(DateTime.now());
+  DrowsinessState alertState = DrowsinessState.initial;
+  DeviceStatus device = const DeviceStatus();
+  bool gpsAvailable = false;
+  bool monitoringRequested = false;
+
+  /// Live chart: eye openness over the last 60 s (NaN = not tracking).
+  final liveChart = <ChartPoint>[];
+
+  Trip? currentTrip;
+  CrashAssessment? lastCrash;
+
+  StreamSubscription<SpeedReading>? _gpsSub;
+  StreamSubscription<ActivityReading>? _actSub;
+  Timer? _tick;
+  Timer? _statusTimer;
+  DateTime? _lastSampleSaved;
+  DateTime? _lastChartPoint;
+  RoutePoint? _lastRoute;
+  SpeedReading? _lastGps;
+  double _distance = 0;
+  double _maxSpeed = 0;
+  double _speedSum = 0;
+  int _speedCount = 0;
+  double _attSum = 0;
+  int _attCount = 0;
+  double? _attMin;
+  bool _wasTracking = false;
+  DateTime? _criticalSince;
+  bool _sensorsOn = false;
+
+  bool get isSessionActive => drivingStatus.isDriving;
+  bool get isMonitoring => camera.state == CameraState.running;
+
+  // ---------------------------------------------------------------------
+  // Lifecycle
+  // ---------------------------------------------------------------------
+
+  Future<void> init(AppSettings s) async {
+    applySettings(s);
+    await trips.closeDanglingTrips();
+    await trips.purgeOlderThan(s.retentionDays);
+    _statusTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshDevice());
+    unawaited(_refreshDevice());
+    if (s.autoDetectDriving) await enableAutoDetection(true);
+  }
+
+  void applySettings(AppSettings s) {
+    _settings = s;
+    tracker.config = s.drowsinessConfig;
+    drowsiness.config = s.drowsinessConfig;
+    notifyListeners();
+  }
+
+  Future<void> _refreshDevice() async {
+    device = await native.deviceStatus();
+    notifyListeners();
+  }
+
+  /// Auto-detection: OS activity recognition (low power). GPS/sensors run
+  /// only while a candidate trip or session exists.
+  Future<void> enableAutoDetection(bool on) async {
+    await native.setActivityRecognition(on);
+    await _actSub?.cancel();
+    _actSub = null;
+    if (on) {
+      _actSub = native.activityStream().listen((a) {
+        driving.onActivity(a.type, a.confidence, a.time);
+        if (a.type == ActivityType.inVehicle && a.confidence >= 50) _ensureSensors();
+        _evaluate();
+      }, onError: (Object _) {});
+    }
+  }
+
+  Future<void> _ensureSensors() async {
+    if (_sensorsOn) return;
+    _sensorsOn = true;
+    gpsAvailable = await location.start();
+    _gpsSub ??= location.readings.listen(_onGps);
+    motion.start();
+    _tick ??= Timer.periodic(const Duration(seconds: 1), (_) => _evaluate());
+    notifyListeners();
+  }
+
+  Future<void> _stopSensors() async {
+    _sensorsOn = false;
+    await _gpsSub?.cancel();
+    _gpsSub = null;
+    await location.stop();
+    await motion.stop();
+    _tick?.cancel();
+    _tick = null;
+    gpsAvailable = false;
+  }
+
+  // ---------------------------------------------------------------------
+  // Manual controls
+  // ---------------------------------------------------------------------
+
+  Future<void> startManualSession() async {
+    await _ensureSensors();
+    final st = driving.startManual(DateTime.now());
+    await _handleDriving(st);
+  }
+
+  Future<void> stopSession() async {
+    final st = driving.stopManual(DateTime.now());
+    await _handleDriving(st);
+  }
+
+  /// Turns on the camera for the active session (user-initiated or via
+  /// auto-start setting while the app is in the foreground).
+  Future<void> startMonitoring() async {
+    monitoringRequested = true;
+    tracker.reset();
+    drowsiness.reset();
+    liveChart.clear();
+    await camera.start(_settings.cameraLens);
+    if (camera.state == CameraState.running) {
+      await native.startForegroundService(camera: true);
+      if (_settings.keepScreenOn) await native.setKeepScreenOn(true);
+    }
+    notifyListeners();
+  }
+
+  Future<void> stopMonitoring() async {
+    monitoringRequested = false;
+    await camera.stop();
+    await native.setKeepScreenOn(false);
+    await native.stopAlarm();
+    attention = AttentionSnapshot.initial(DateTime.now());
+    alertState = DrowsinessState.initial;
+    _criticalSince = null;
+    if (isSessionActive) await native.startForegroundService(camera: false);
+    notifyListeners();
+  }
+
+  /// App moved to background/foreground (camera is released in background
+  /// unless the OS keeps it alive via the camera foreground service).
+  Future<void> onAppPaused() async {}
+
+  Future<void> onAppResumed() async {
+    final action = await native.consumeLaunchAction();
+    if (action == 'start_monitoring') {
+      if (!isSessionActive) await startManualSession();
+      if (!isMonitoring) await startMonitoring();
+    }
+    if (monitoringRequested && camera.state != CameraState.running && camera.state != CameraState.starting) {
+      await camera.start(_settings.cameraLens);
+    }
+    unawaited(_refreshDevice());
+  }
+
+  // ---------------------------------------------------------------------
+  // Inputs
+  // ---------------------------------------------------------------------
+
+  void _onGps(SpeedReading r) {
+    driving.onSpeed(r.speedMps, r.speedAccuracyMps, r.time);
+    crash.onSpeed(r.speedMps, r.time);
+    gpsAvailable = true;
+    final trip = currentTrip;
+    if (trip != null && (r.accuracyM ?? 100) <= 50) {
+      if (_lastGps != null) {
+        final d = haversineMeters(_lastGps!.lat, _lastGps!.lon, r.lat, r.lon);
+        // Ignore GPS jitter while stationary and implausible jumps.
+        if (d > 3 && d < 500) _distance += d;
+      }
+      _lastGps = r;
+      final kmh = mpsToKmh(r.speedMps);
+      if (r.speedMps >= 0) {
+        _maxSpeed = kmh > _maxSpeed ? kmh : _maxSpeed;
+        if (kmh > 3) {
+          _speedSum += kmh;
+          _speedCount++;
+        }
+      }
+      if (_settings.storeRoute && trip.id != null &&
+          (_lastRoute == null ||
+              r.time.difference(_lastRoute!.time).inSeconds >= 10 ||
+              haversineMeters(_lastRoute!.lat, _lastRoute!.lon, r.lat, r.lon) > 50)) {
+        _lastRoute = RoutePoint(r.time, r.lat, r.lon);
+        unawaited(trips.addRoutePoint(trip.id!, _lastRoute!));
+      }
+    }
+  }
+
+  void _onAccel(double x, double y, double z, DateTime t) {
+    if (_settings.crashDetection && isSessionActive) crash.onAccelerometer(x, y, z, t);
+  }
+
+  void _onFaceSample(FaceSample sample) {
+    attention = tracker.add(sample);
+    final prev = alertState;
+    alertState = drowsiness.update(attention);
+    final now = attention.time;
+
+    if (_lastChartPoint == null || now.difference(_lastChartPoint!).inMilliseconds >= 500) {
+      _lastChartPoint = now;
+      liveChart.add(ChartPoint(now, attention.isTracking && attention.openness != null ? attention.openness! : double.nan));
+      liveChart.removeWhere((p) => now.difference(p.time).inSeconds > 60);
+    }
+
+    if (attention.isTracking) {
+      _wasTracking = true;
+    } else if (_wasTracking && currentTrip?.id != null) {
+      _wasTracking = false;
+      unawaited(trips.addEvent(TripEvent(tripId: currentTrip!.id!, time: now, type: TripEventType.trackingLost)));
+    }
+
+    _handleAlerts(prev, alertState, now);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------
+  // Evaluation
+  // ---------------------------------------------------------------------
+
+  void _evaluate() {
+    final now = DateTime.now();
+    driving.onVibration(motion.vibrationStdDev, now);
+    final st = driving.tick(now);
+    unawaited(_handleDriving(st));
+
+    final c = crash.tick(now);
+    if (c != null) unawaited(_handleCrash(c));
+
+    // Critical alert ignored for too long → emergency workflow.
+    if (_criticalSince != null && _settings.criticalToSos && !emergency.isActive &&
+        now.difference(_criticalSince!).inSeconds >= _settings.criticalToSosSec) {
+      _criticalSince = null;
+      emergency.startCountdown(EmergencyTrigger.critical);
+    }
+
+    _recordSample(now);
+  }
+
+  Future<void> _handleDriving(DrivingStatus st) async {
+    final prevState = drivingStatus.state;
+    drivingStatus = st;
+    if (st.event == DrivingEvent.started) {
+      await _startTrip(st.manual);
+      await native.setSessionActive(true);
+      await native.startForegroundService(camera: isMonitoring);
+      if (_settings.autoStartMonitoring && !isMonitoring) {
+        // Camera can only start while the app is visible; if it is not,
+        // the native side shows the driving notification instead.
+        await startMonitoring();
+      }
+    } else if (st.event == DrivingEvent.ended) {
+      await _endTrip();
+      await stopMonitoring();
+      await native.setSessionActive(false);
+      await native.stopForegroundService();
+      if (!_settings.autoDetectDriving) await _stopSensors();
+    } else if (prevState != st.state && st.state == DrivingState.idle && !_settings.autoDetectDriving) {
+      await _stopSensors();
+    }
+    notifyListeners();
+  }
+
+  void _handleAlerts(DrowsinessState prev, DrowsinessState cur, DateTime now) {
+    final tripId = currentTrip?.id;
+    if (cur.newAlert) {
+      final critical = cur.activeAlert == DrowsinessLevel.critical;
+      if (critical) _criticalSince = now;
+      unawaited(native.startAlarm(
+        critical: critical,
+        volume: _settings.volume,
+        stage: cur.escalationStage,
+        vibrate: _settings.vibration,
+        sound: _settings.soundEnabled,
+      ));
+      if (tripId != null) {
+        unawaited(trips.addEvent(TripEvent(
+          tripId: tripId,
+          time: now,
+          type: critical ? TripEventType.critical : TripEventType.early,
+          detail: cur.reasons.map((r) => r.name).join(','),
+        )));
+        final t = currentTrip!;
+        currentTrip = critical
+            ? t.copyWith(criticalWarnings: t.criticalWarnings + 1)
+            : t.copyWith(earlyWarnings: t.earlyWarnings + 1);
+      }
+    } else if (cur.escalated) {
+      unawaited(native.startAlarm(
+        critical: true,
+        volume: (_settings.volume + 0.1 * cur.escalationStage).clamp(0.0, 1.0),
+        stage: cur.escalationStage,
+        vibrate: _settings.vibration,
+        sound: true, // escalated critical alarms always sound
+      ));
+    } else if (prev.activeAlert != DrowsinessLevel.normal && cur.activeAlert == DrowsinessLevel.normal) {
+      unawaited(native.stopAlarm());
+      _criticalSince = null;
+    }
+  }
+
+  /// Driver acknowledged the drowsiness alert on screen.
+  void acknowledgeAlert() {
+    drowsiness.acknowledge(DateTime.now());
+    alertState = drowsiness.state;
+    _criticalSince = null;
+    unawaited(native.stopAlarm());
+    notifyListeners();
+  }
+
+  Future<void> _handleCrash(CrashAssessment a) async {
+    lastCrash = a;
+    final tripId = currentTrip?.id;
+    if (tripId != null) {
+      await trips.addEvent(TripEvent(
+        tripId: tripId,
+        time: a.time,
+        type: a.confirmed ? TripEventType.crashCandidate : TripEventType.crashRejected,
+        detail: 'conf=${a.confidence.toStringAsFixed(2)};g=${a.peakG.toStringAsFixed(1)};'
+            'reject=${a.rejectedReason ?? '-'}',
+      ));
+      if (a.confirmed) currentTrip = currentTrip!.copyWith(crashCandidates: currentTrip!.crashCandidates + 1);
+    }
+    if (a.confirmed && !emergency.isActive) {
+      unawaited(native.startAlarm(critical: true, volume: 1, vibrate: true, sound: true));
+      emergency.startCountdown(EmergencyTrigger.crash);
+    }
+    notifyListeners();
+  }
+
+  /// Called when an emergency workflow finishes (for trip statistics).
+  void onEmergencyFinished(EmergencySummary s) {
+    unawaited(native.stopAlarm());
+    final tripId = currentTrip?.id;
+    if (tripId != null && !s.cancelledByUser) {
+      unawaited(trips.addEvent(TripEvent(tripId: tripId, time: s.startedAt, type: TripEventType.emergency, detail: s.trigger.name)));
+      currentTrip = currentTrip!.copyWith(emergencies: currentTrip!.emergencies + 1);
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Trip recording
+  // ---------------------------------------------------------------------
+
+  Future<void> _startTrip(bool manual) async {
+    _distance = 0;
+    _maxSpeed = 0;
+    _speedSum = 0;
+    _speedCount = 0;
+    _attSum = 0;
+    _attCount = 0;
+    _attMin = null;
+    _lastGps = null;
+    _lastRoute = null;
+    _lastSampleSaved = null;
+    final t = Trip(start: DateTime.now(), manual: manual);
+    final id = await trips.insertTrip(t);
+    currentTrip = t.copyWith(id: id);
+  }
+
+  void _recordSample(DateTime now) {
+    final trip = currentTrip;
+    if (trip?.id == null) return;
+    if (_lastSampleSaved != null && now.difference(_lastSampleSaved!).inSeconds < 15) return;
+    _lastSampleSaved = now;
+    final att = isMonitoring && attention.isTracking ? attention.attentionScore?.toDouble() : null;
+    if (att != null) {
+      _attSum += att;
+      _attCount++;
+      _attMin = _attMin == null || att < _attMin! ? att : _attMin;
+    }
+    final speed = location.hasFix ? mpsToKmh(location.last!.speedMps) : null;
+    unawaited(trips.addSample(trip!.id!, TripSample(time: now, attention: att, speedKmh: speed)));
+    currentTrip = _withStats(trip);
+    unawaited(trips.updateTrip(currentTrip!));
+  }
+
+  Trip _withStats(Trip t, {DateTime? end}) => Trip(
+        id: t.id,
+        start: t.start,
+        end: end,
+        distanceM: _distance,
+        avgSpeedKmh: _speedCount > 0 ? _speedSum / _speedCount : null,
+        maxSpeedKmh: _maxSpeed > 0 ? _maxSpeed : null,
+        avgAttention: _attCount > 0 ? _attSum / _attCount : null,
+        minAttention: _attMin,
+        earlyWarnings: t.earlyWarnings,
+        criticalWarnings: t.criticalWarnings,
+        crashCandidates: t.crashCandidates,
+        emergencies: t.emergencies,
+        manual: t.manual,
+      );
+
+  Future<void> _endTrip() async {
+    final t = currentTrip;
+    if (t?.id == null) return;
+    _lastSampleSaved = null;
+    _recordSample(DateTime.now());
+    final done = _withStats(currentTrip!, end: DateTime.now());
+    await trips.updateTrip(done);
+    currentTrip = null;
+  }
+
+  /// Test/screenshot hook to publish externally-set state.
+  @visibleForTesting
+  void debugNotify() => notifyListeners();
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _statusTimer?.cancel();
+    _gpsSub?.cancel();
+    _actSub?.cancel();
+    super.dispose();
+  }
+}
