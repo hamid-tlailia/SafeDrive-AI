@@ -1,0 +1,183 @@
+import '../../driver_monitoring/domain/attention_tracker.dart';
+import 'drowsiness_config.dart';
+
+enum DrowsinessLevel { unavailable, normal, early, critical }
+
+enum DrowsinessReason { prolongedClosure, perclos, yawning, nodding, headDown, distraction, combined }
+
+/// Output of the engine after each attention snapshot.
+class DrowsinessState {
+  const DrowsinessState({
+    required this.level,
+    required this.activeAlert,
+    this.reasons = const {},
+    this.escalationStage = 0,
+    this.alertStartedAt,
+    this.newAlert = false,
+    this.escalated = false,
+  });
+
+  static const initial = DrowsinessState(
+    level: DrowsinessLevel.unavailable,
+    activeAlert: DrowsinessLevel.normal,
+  );
+
+  /// Current measured level (what the indicators show right now).
+  final DrowsinessLevel level;
+
+  /// Alert currently presented to the driver: normal (none), early or
+  /// critical. Unlike [level], alerts persist until acknowledged/cleared.
+  final DrowsinessLevel activeAlert;
+  final Set<DrowsinessReason> reasons;
+
+  /// For critical alerts: 0 on first trigger, +1 every repeat interval
+  /// while unacknowledged (drives louder/stronger alarm).
+  final int escalationStage;
+  final DateTime? alertStartedAt;
+
+  /// True only on the update where an alert was (re)raised.
+  final bool newAlert;
+
+  /// True only on the update where a critical alert escalated.
+  final bool escalated;
+}
+
+/// Multi-signal, persistence-based drowsiness classifier with cooldowns and
+/// escalation. Pure logic: feed it [AttentionSnapshot]s, act on the result.
+class DrowsinessEngine {
+  DrowsinessEngine({DrowsinessConfig config = const DrowsinessConfig()}) : _cfg = config;
+
+  DrowsinessConfig _cfg;
+  set config(DrowsinessConfig c) => _cfg = c;
+
+  DrowsinessState _state = DrowsinessState.initial;
+  DrowsinessState get state => _state;
+
+  DateTime? _earlySince;
+  DateTime? _earlyCooldownUntil;
+  DateTime? _criticalSuppressedUntil;
+  DateTime? _calmSince;
+  DateTime? _lastEscalation;
+
+  void reset() {
+    _state = DrowsinessState.initial;
+    _earlySince = _earlyCooldownUntil = _criticalSuppressedUntil = _calmSince = _lastEscalation = null;
+  }
+
+  DrowsinessState update(AttentionSnapshot s) {
+    final now = s.time;
+    final early = <DrowsinessReason>{};
+    final critical = <DrowsinessReason>{};
+
+    if (s.isTracking) {
+      if (s.currentClosureMs >= _cfg.criticalClosureMs) critical.add(DrowsinessReason.prolongedClosure);
+      if (s.perclos != null && s.perclos! >= _cfg.perclosCritical) critical.add(DrowsinessReason.perclos);
+      if (s.nodsInWindow >= _cfg.nodsCritical) critical.add(DrowsinessReason.nodding);
+      if (s.headDownMs >= _cfg.headDownCriticalMs) critical.add(DrowsinessReason.headDown);
+
+      if (s.currentClosureMs >= _cfg.earlyClosureMs) early.add(DrowsinessReason.prolongedClosure);
+      if (s.perclos != null && s.perclos! >= _cfg.perclosEarly) early.add(DrowsinessReason.perclos);
+      if (s.yawnsInWindow >= _cfg.yawnsEarly) early.add(DrowsinessReason.yawning);
+      if (s.nodsInWindow >= _cfg.nodsEarly) early.add(DrowsinessReason.nodding);
+      if (s.awayMs >= _cfg.distractionMs) early.add(DrowsinessReason.distraction);
+
+      // Three independent early signals together are treated as critical.
+      if (early.length >= 3) critical.add(DrowsinessReason.combined);
+    }
+
+    // Measured level.
+    final DrowsinessLevel level;
+    if (!s.isTracking) {
+      level = DrowsinessLevel.unavailable;
+    } else if (critical.isNotEmpty) {
+      level = DrowsinessLevel.critical;
+    } else if (early.isNotEmpty) {
+      level = DrowsinessLevel.early;
+    } else {
+      level = DrowsinessLevel.normal;
+    }
+
+    // Early persistence tracking.
+    if (early.isNotEmpty) {
+      _earlySince ??= now;
+      _calmSince = null;
+    } else {
+      _earlySince = null;
+      if (s.isTracking) _calmSince ??= now;
+    }
+
+    var active = _state.activeAlert;
+    var reasons = _state.reasons;
+    var stage = _state.escalationStage;
+    var started = _state.alertStartedAt;
+    var newAlert = false;
+    var escalated = false;
+
+    final criticalAllowed = _criticalSuppressedUntil == null || now.isAfter(_criticalSuppressedUntil!);
+
+    if (critical.isNotEmpty && active != DrowsinessLevel.critical && criticalAllowed) {
+      active = DrowsinessLevel.critical;
+      reasons = {...critical, ...early};
+      stage = 0;
+      started = now;
+      _lastEscalation = now;
+      newAlert = true;
+    } else if (active == DrowsinessLevel.critical) {
+      // Critical persists until acknowledged — even if the face disappears
+      // (a head drop can hide the face). Escalate while unacknowledged.
+      if (critical.isNotEmpty) reasons = {...reasons, ...critical};
+      if (_lastEscalation != null &&
+          now.difference(_lastEscalation!).inSeconds >= _cfg.criticalRepeatSec) {
+        stage += 1;
+        _lastEscalation = now;
+        escalated = true;
+      }
+    } else if (active == DrowsinessLevel.normal && early.isNotEmpty) {
+      final persisted = now.difference(_earlySince!).inMilliseconds >= _cfg.earlyPersistenceMs;
+      // A long closure is already time-qualified; two distinct signals are
+      // corroborating evidence — neither needs the extra persistence wait.
+      final immediate = early.contains(DrowsinessReason.prolongedClosure) || early.length >= 2;
+      final cooledDown = _earlyCooldownUntil == null || now.isAfter(_earlyCooldownUntil!);
+      if ((persisted || immediate) && cooledDown) {
+        active = DrowsinessLevel.early;
+        reasons = early;
+        stage = 0;
+        started = now;
+        newAlert = true;
+      }
+    } else if (active == DrowsinessLevel.early) {
+      if (early.isNotEmpty) reasons = {...reasons, ...early};
+      // Auto-clear an early alert after 10 s of normal, tracked readings.
+      if (_calmSince != null && now.difference(_calmSince!).inSeconds >= 10) {
+        active = DrowsinessLevel.normal;
+        reasons = const {};
+        started = null;
+      }
+    }
+
+    _state = DrowsinessState(
+      level: level,
+      activeAlert: active,
+      reasons: reasons,
+      escalationStage: stage,
+      alertStartedAt: started,
+      newAlert: newAlert,
+      escalated: escalated,
+    );
+    return _state;
+  }
+
+  /// Driver acknowledged the current alert.
+  void acknowledge(DateTime now) {
+    if (_state.activeAlert == DrowsinessLevel.early) {
+      _earlyCooldownUntil = now.add(Duration(seconds: _cfg.earlyCooldownSec));
+    } else if (_state.activeAlert == DrowsinessLevel.critical) {
+      // Brief guard so the alarm does not instantly re-trigger on the same
+      // stale window; it re-fires if the danger persists.
+      _criticalSuppressedUntil = now.add(const Duration(seconds: 15));
+      _earlyCooldownUntil = now.add(const Duration(seconds: 60));
+    }
+    _earlySince = null;
+    _state = DrowsinessState(level: _state.level, activeAlert: DrowsinessLevel.normal);
+  }
+}
