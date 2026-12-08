@@ -1,11 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/diagnostics/diag_log.dart';
 import 'core/l10n/l10n.dart';
 import 'core/routing/app_scope.dart';
 import 'core/routing/routes.dart';
 import 'core/theme/app_theme.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
+import 'features/diagnostics/diagnostics_screen.dart';
 import 'features/driver_monitoring/presentation/monitoring_screen.dart';
 import 'features/drowsiness/domain/drowsiness_engine.dart';
 import 'features/drowsiness/presentation/alert_screens.dart';
@@ -69,6 +71,8 @@ class SafeDriveApp extends StatelessWidget {
         page = const GeneralSettingsScreen();
       case Routes.about:
         page = const AboutScreen();
+      case Routes.diagnostics when kDiagnosticsBuild:
+        page = const DiagnosticsScreen();
       default:
         page = const HomeShell();
     }
@@ -104,6 +108,7 @@ class AlertHost extends StatelessWidget {
           overlay = const EarlyWarningScreen();
           key = 'early';
         }
+        uiAlertTrace.report(key);
         return Stack(children: [
           child,
           AnimatedSwitcher(

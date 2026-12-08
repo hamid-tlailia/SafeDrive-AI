@@ -54,175 +54,219 @@ class DashboardScreen extends StatelessWidget {
             subtitle = l.dashSafeDriving;
           } else {
             ring = AppColors.cyan;
-            subtitle = cam == CameraState.running ? l.monTrackingUnavailable : l.monCameraOff;
+            subtitle = switch (cam) {
+              CameraState.running => tracking == TrackingStatus.notStarted ? l.monCalibrating : l.monTrackingUnavailable,
+              CameraState.error || CameraState.noCamera || CameraState.permissionDenied => l.monCameraError,
+              _ => l.monCameraOff,
+            };
           }
         }
 
         final hasContacts = sc.app.contacts.isNotEmpty;
         final gps = s.gpsAvailable && s.location.hasFix;
-        final monValue = cam == CameraState.running
-            ? (tracking == TrackingStatus.ok ? l.tileMonitoringActive : l.tileMonitoringNoFace)
-            : l.tileMonitoringOff;
+        final monValue = switch (cam) {
+          CameraState.running => switch (tracking) {
+            TrackingStatus.ok => l.tileMonitoringActive,
+            TrackingStatus.notStarted => l.monCalibrating,
+            TrackingStatus.lowQuality => l.monLowQuality,
+            TrackingStatus.noFace => l.tileMonitoringNoFace,
+          },
+          CameraState.error || CameraState.noCamera || CameraState.permissionDenied => l.monCameraError,
+          _ => l.tileMonitoringOff,
+        };
         final monColor = cam == CameraState.running
             ? (tracking == TrackingStatus.ok ? AppColors.green : AppColors.orange)
-            : AppColors.textFaint;
+            : (cam == CameraState.error ? AppColors.red : AppColors.textFaint);
 
-        return LayoutBuilder(builder: (context, c) {
-          final heroH = (c.maxHeight * 0.50).clamp(330.0, 470.0);
-          return SingleChildScrollView(
-            child: Column(children: [
-              SizedBox(
-                height: heroH + 70,
-                child: Stack(children: [
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: heroH,
-                    child: ShaderMask(
-                      shaderCallback: (r) => const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.white, Colors.white, Colors.transparent],
-                        stops: [0, 0.75, 1],
-                      ).createShader(r),
-                      blendMode: BlendMode.dstIn,
-                      child: const RoadScene(),
-                    ),
-                  ),
-                  SafeArea(
-                    child: Column(children: [
-                      Align(
-                        alignment: AlignmentDirectional.topStart,
-                        child: IconButton(
-                          tooltip: l.settingsTitle,
-                          onPressed: onOpenSettings,
-                          icon: const Icon(Icons.settings_rounded, color: AppColors.cyan, size: 30),
+        return LayoutBuilder(
+          builder: (context, c) {
+            final heroH = (c.maxHeight * 0.50).clamp(330.0, 470.0);
+            return SingleChildScrollView(
+              child: Column(
+                children: [
+                  // Header and ring are laid out in sequence (never overlapping);
+                  // the hero keeps at least its design height on short screens.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: heroH + 70),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          height: heroH,
+                          child: ShaderMask(
+                            shaderCallback: (r) => const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.white, Colors.white, Colors.transparent],
+                              stops: [0, 0.75, 1],
+                            ).createShader(r),
+                            blendMode: BlendMode.dstIn,
+                            child: const RoadScene(),
+                          ),
                         ),
-                      ),
-                      const ShieldLogo(size: 92),
-                      const SizedBox(height: 8),
-                      Text.rich(
-                        const TextSpan(children: [
-                          TextSpan(text: 'SafeDrive '),
-                          TextSpan(text: 'AI', style: TextStyle(color: AppColors.cyan)),
-                        ]),
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 0.3),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(l.tagline,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.35)),
-                    ]),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: GestureDetector(
-                        onTap: () => Navigator.of(context).pushNamed(Routes.monitoring),
-                        child: Semantics(
-                          button: true,
-                          label: '$title. $subtitle',
-                          child: Pulse(
-                            enabled: active && alert == DrowsinessLevel.normal,
-                            min: 0.97,
-                            period: 2200,
-                            child: NeonRing(
-                              size: 196,
-                              color: ring,
-                              stroke: 7,
-                              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                Icon(Icons.directions_car_rounded, size: 50, color: Colors.white.withValues(alpha: 0.95)),
-                                const SizedBox(height: 4),
-                                Text(title,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                                  child: Text(subtitle,
+                        SafeArea(
+                          bottom: false,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: heroH + 70 - MediaQuery.paddingOf(context).top),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Column(
+                                  children: [
+                                    Align(
+                                      alignment: AlignmentDirectional.topStart,
+                                      child: IconButton(
+                                        tooltip: l.settingsTitle,
+                                        onPressed: onOpenSettings,
+                                        icon: const Icon(Icons.settings_rounded, color: AppColors.cyan, size: 30),
+                                      ),
+                                    ),
+                                    const ShieldLogo(size: 92),
+                                    const SizedBox(height: 8),
+                                    Text.rich(
+                                      const TextSpan(
+                                        children: [
+                                          TextSpan(text: 'SafeDrive '),
+                                          TextSpan(
+                                            text: 'AI',
+                                            style: TextStyle(color: AppColors.cyan),
+                                          ),
+                                        ],
+                                      ),
+                                      textDirection: TextDirection.ltr,
+                                      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 0.3),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      l.tagline,
                                       textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ring)),
+                                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.35),
+                                    ),
+                                  ],
                                 ),
-                              ]),
+                                const SizedBox(height: 16),
+                                Center(
+                                  child: GestureDetector(
+                                    onTap: () => Navigator.of(context).pushNamed(Routes.monitoring),
+                                    child: Semantics(
+                                      button: true,
+                                      label: '$title. $subtitle',
+                                      child: Pulse(
+                                        enabled: active && alert == DrowsinessLevel.normal,
+                                        min: 0.97,
+                                        period: 2200,
+                                        child: NeonRing(
+                                          size: 196,
+                                          color: ring,
+                                          stroke: 7,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.directions_car_rounded, size: 50, color: Colors.white.withValues(alpha: 0.95)),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                title,
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                                              ),
+                                              Padding(
+                                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                                                child: Text(
+                                                  subtitle,
+                                                  textAlign: TextAlign.center,
+                                                  maxLines: 2,
+                                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ring),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                ]),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                child: Column(children: [
-                  if (s.device.isHot) _Banner(text: l.thermalWarning, color: AppColors.orange, icon: Icons.thermostat_rounded),
-                  if (s.device.isLowBattery) _Banner(text: l.batteryLow, color: AppColors.orange, icon: Icons.battery_alert_rounded),
-                  if (active && !gps) _Banner(text: l.gpsUnavailable, color: AppColors.amber, icon: Icons.location_off_rounded),
-                  Row(children: [
-                    Expanded(
-                      child: StatTile(
-                        icon: Icons.sos,
-                        iconWidget: const _SosBadge(),
-                        label: l.tileSos,
-                        value: hasContacts ? l.tileSosReady : l.tileSosNoContacts,
-                        valueColor: hasContacts ? AppColors.red : AppColors.textMuted,
-                        onTap: () => _confirmSos(context),
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                    child: Column(
+                      children: [
+                        if (s.device.isHot) _Banner(text: l.thermalWarning, color: AppColors.orange, icon: Icons.thermostat_rounded),
+                        if (s.device.isLowBattery) _Banner(text: l.batteryLow, color: AppColors.orange, icon: Icons.battery_alert_rounded),
+                        if (active && !gps) _Banner(text: l.gpsUnavailable, color: AppColors.amber, icon: Icons.location_off_rounded),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: StatTile(
+                                icon: Icons.sos,
+                                iconWidget: const _SosBadge(),
+                                label: l.tileSos,
+                                value: hasContacts ? l.tileSosReady : l.tileSosNoContacts,
+                                valueColor: hasContacts ? AppColors.red : AppColors.textMuted,
+                                onTap: () => _confirmSos(context),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: StatTile(
+                                icon: Icons.location_on_rounded,
+                                iconColor: AppColors.blue,
+                                label: l.tileLocation,
+                                value: gps ? l.tileLocationFixed : l.tileLocationUnavailable,
+                                valueColor: gps ? AppColors.cyan : AppColors.textMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: StatTile(
+                                icon: Icons.photo_camera_rounded,
+                                label: l.tileMonitoring,
+                                value: monValue,
+                                valueColor: monColor,
+                                onTap: () => Navigator.of(context).pushNamed(Routes.monitoring),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        if (active)
+                          GlowButton(
+                            label: l.stopMonitoring,
+                            color: AppColors.red,
+                            filled: false,
+                            icon: Icons.stop_rounded,
+                            onPressed: () => s.stopSession(),
+                          )
+                        else
+                          GlowButton(
+                            label: l.startMonitoring,
+                            color: AppColors.cyan,
+                            colorEnd: AppColors.blue,
+                            icon: Icons.play_arrow_rounded,
+                            textColor: AppColors.bgDeep,
+                            onPressed: () => _start(context),
+                          ),
+                        const SizedBox(height: 10),
+                        Text(
+                          s.settings.autoDetectDriving ? l.autoDetectOn : l.autoDetectOff,
+                          style: const TextStyle(color: AppColors.textFaint, fontSize: 13),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: StatTile(
-                        icon: Icons.location_on_rounded,
-                        iconColor: AppColors.blue,
-                        label: l.tileLocation,
-                        value: gps ? l.tileLocationFixed : l.tileLocationUnavailable,
-                        valueColor: gps ? AppColors.cyan : AppColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: StatTile(
-                        icon: Icons.photo_camera_rounded,
-                        label: l.tileMonitoring,
-                        value: monValue,
-                        valueColor: monColor,
-                        onTap: () => Navigator.of(context).pushNamed(Routes.monitoring),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 16),
-                  if (active)
-                    GlowButton(
-                      label: l.stopMonitoring,
-                      color: AppColors.red,
-                      filled: false,
-                      icon: Icons.stop_rounded,
-                      onPressed: () => s.stopSession(),
-                    )
-                  else
-                    GlowButton(
-                      label: l.startMonitoring,
-                      color: AppColors.cyan,
-                      colorEnd: AppColors.blue,
-                      icon: Icons.play_arrow_rounded,
-                      textColor: AppColors.bgDeep,
-                      onPressed: () => _start(context),
-                    ),
-                  const SizedBox(height: 10),
-                  Text(
-                    s.settings.autoDetectDriving ? l.autoDetectOn : l.autoDetectOff,
-                    style: const TextStyle(color: AppColors.textFaint, fontSize: 13),
                   ),
-                  const SizedBox(height: 12),
-                ]),
+                ],
               ),
-            ]),
-          );
-        });
+            );
+          },
+        );
       },
     );
   }
@@ -250,18 +294,20 @@ class _SosBadge extends StatelessWidget {
   const _SosBadge();
   @override
   Widget build(BuildContext context) => Container(
-        width: 34,
-        height: 28,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.red,
-          borderRadius: BorderRadius.circular(9),
-          boxShadow: [BoxShadow(color: AppColors.red.withValues(alpha: 0.6), blurRadius: 10)],
-        ),
-        child: const Text('SOS',
-            textDirection: TextDirection.ltr,
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colors.white)),
-      );
+    width: 34,
+    height: 28,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: AppColors.red,
+      borderRadius: BorderRadius.circular(9),
+      boxShadow: [BoxShadow(color: AppColors.red.withValues(alpha: 0.6), blurRadius: 10)],
+    ),
+    child: const Text(
+      'SOS',
+      textDirection: TextDirection.ltr,
+      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colors.white),
+    ),
+  );
 }
 
 class _Banner extends StatelessWidget {
@@ -271,15 +317,22 @@ class _Banner extends StatelessWidget {
   final IconData icon;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: GlowCard(
-          glow: color,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(children: [
-            Icon(icon, color: color),
-            const SizedBox(width: 10),
-            Expanded(child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w600))),
-          ]),
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 10),
+    child: GlowCard(
+      glow: color,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(color: color, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

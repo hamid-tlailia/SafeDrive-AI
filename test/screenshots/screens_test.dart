@@ -40,6 +40,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _dpr = int.fromEnvironment('DPR', defaultValue: 1) * 1.0;
 const _locale = String.fromEnvironment('LOCALE', defaultValue: 'ar');
+// Logical screen size and status-bar inset; e.g. Galaxy S25 Ultra:
+// --dart-define=W=412 --dart-define=H=891 --dart-define=TOP=40
+const _w = int.fromEnvironment('W', defaultValue: 390);
+const _h = int.fromEnvironment('H', defaultValue: 844);
+const _top = int.fromEnvironment('TOP', defaultValue: 0);
+const _textScale = int.fromEnvironment('TEXT_SCALE_PCT', defaultValue: 100) / 100;
+const _outDir = String.fromEnvironment('OUT', defaultValue: 'build/screenshots');
 
 Future<void> _loadFonts() async {
   final plex = FontLoader('IBMPlexSansArabic');
@@ -187,14 +194,17 @@ Future<void> _shot(WidgetTester tester, String name) async {
     final b = _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final img = await b.toImage(pixelRatio: _dpr);
     final data = await img.toByteData(format: ui.ImageByteFormat.png);
-    final f = File('build/screenshots/$_locale/$name.png')..createSync(recursive: true);
+    final f = File('$_outDir/$_locale/$name.png')..createSync(recursive: true);
     f.writeAsBytesSync(data!.buffer.asUint8List());
   });
 }
 
 Future<_Env> _setup(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(390, 844) * _dpr;
+  tester.view.physicalSize = Size(_w.toDouble(), _h.toDouble()) * _dpr;
   tester.view.devicePixelRatio = _dpr;
+  tester.view.padding = FakeViewPadding(top: _top * _dpr);
+  tester.platformDispatcher.textScaleFactorTestValue = _textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   addTearDown(tester.view.reset);
   late _Env env;
   await tester.runAsync(() async {

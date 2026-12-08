@@ -1,7 +1,9 @@
 import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/diagnostics/diag_log.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/routing/routes.dart';
 import '../../../core/routing/app_scope.dart';
 import '../../../core/services/permission_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -37,11 +39,17 @@ class MonitoringScreen extends StatelessWidget {
                 children: [
                   ScreenHeader(
                     title: l.monTitle,
-                    trailing: Pulse(
-                      enabled: tracking,
-                      child: Icon(Icons.monitor_heart_rounded,
-                          color: tracking ? AppColors.cyan : AppColors.textFaint, size: 28),
-                    ),
+                    trailing: kDiagnosticsBuild
+                        ? IconButton(
+                            tooltip: 'Diagnostics',
+                            icon: const Icon(Icons.bug_report_rounded, color: AppColors.orange),
+                            onPressed: () => Navigator.of(context).pushNamed(Routes.diagnostics),
+                          )
+                        : Pulse(
+                            enabled: tracking,
+                            child: Icon(Icons.monitor_heart_rounded,
+                                color: tracking ? AppColors.cyan : AppColors.textFaint, size: 28),
+                          ),
                   ),
                   const SizedBox(height: 6),
                   AspectRatio(

@@ -53,9 +53,16 @@ Requirements: Flutter 3.50+ (Dart 3.14), Android SDK 36, JDK 17+. iOS requires m
 flutter pub get
 flutter gen-l10n
 flutter analyze
-flutter test                     # unit + widget + screenshot render tests
-flutter build apk --release      # build/app/outputs/flutter-apk/app-release.apk
+flutter test                     # unit + widget + screenshot render tests (86)
+# Production APK for the Galaxy S25 Ultra (arm64, ~34 MB):
+flutter build apk --release --split-per-abi --target-platform android-arm64
+# Diagnostic APK (adds the developer diagnostics screen; not for everyday use):
+flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=SAFEDRIVE_DIAGNOSTICS=true
 ```
+
+The diagnostics screen (Monitoring → bug icon, or Settings → About → Diagnostics) exists
+only in the diagnostic build. It shows the live values of every pipeline stage and can share
+a text report: technical values only, no images, names, numbers or locations.
 
 ### Release signing (for sharing the APK with friends)
 
@@ -97,5 +104,11 @@ stop the monitoring service.
 - No analytics, no crash reporting, no backend. The only network use is optional OpenStreetMap tiles (can be disabled).
 - Emergency contacts are stored with Android Keystore / iOS Keychain (`flutter_secure_storage`).
 - Trips are stored locally; retention and deletion controls are in Settings → Privacy. `android:allowBackup="false"`.
+
+## Validation status
+
+**Not yet validated on a physical device.** v1.1.0 fixes the root causes found in the
+v1.0.0 eye-closure failure (see `docs/ENGINEERING_AUDIT.md`). The diagnostic round in
+`docs/TESTING.md §2` must pass on the Galaxy S25 Ultra before detection can be called working.
 
 See `docs/TESTING.md` for the device test plan and `docs/FEATURE_REPORT.md` for implementation status.

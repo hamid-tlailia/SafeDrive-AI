@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/constants/app_info.dart';
+import '../../../core/diagnostics/diag_log.dart';
+import '../../../core/routing/routes.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/routing/app_scope.dart';
 import '../../../core/services/permission_service.dart';
@@ -816,6 +818,8 @@ class AboutScreen extends StatelessWidget {
         title: l.aboutLicenses,
         onTap: () => showLicensePage(context: context, applicationName: AppInfo.name, applicationVersion: AppInfo.version),
       ),
+      if (kDiagnosticsBuild)
+        SettingsTile(icon: Icons.bug_report_rounded, iconColor: AppColors.orange, title: 'Diagnostics', route: Routes.diagnostics),
     ]);
   }
 }

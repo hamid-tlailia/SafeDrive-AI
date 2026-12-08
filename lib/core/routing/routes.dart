@@ -15,4 +15,5 @@ abstract final class Routes {
   static const privacy = '/settings/privacy';
   static const general = '/settings/general';
   static const about = '/settings/about';
+  static const diagnostics = '/diagnostics';
 }

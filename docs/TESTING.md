@@ -4,7 +4,7 @@
 
 ```bash
 flutter analyze
-flutter test                                    # 66 tests
+flutter test                                    # 86 tests
 flutter test --tags screenshots                 # render all screens to build/screenshots/ar
 flutter test --tags screenshots --dart-define=LOCALE=en
 ```
@@ -19,10 +19,41 @@ flutter test --tags screenshots --dart-define=LOCALE=en
 | Emergency workflow | `test/unit/emergency_workflow_test.dart` | 8 | cancel during countdown, priority order + primary call, failed SMS reported as failed, request-help skip, composer fallback = needsUser, no location, no contacts, phone validation |
 | Settings | `test/unit/settings_test.dart` | 4 | defaults (ar, 999), round-trip, tampered values → safe defaults, sensitivity ordering |
 | Trip repository | `test/unit/trip_repository_test.dart` | 5 | CRUD, cascade delete, retention purge, dangling trips, SQL-injection literal stored safely |
-| Alert flow (widget) | `test/widget/alert_flow_test.dart` | 3 | crash "I'm OK" sends nothing; "Request help" dispatches and reports location unavailable truthfully; early warning acknowledgement |
+| Alert flow (widget) | `test/widget/alert_flow_test.dart` | 4 | crash "I'm OK" sends nothing; "Request help" dispatches and reports location unavailable truthfully; early warning acknowledgement; face samples into the real session lead to native `startAlarm(critical)`, an audible report and the critical overlay on screen |
+| Eye-closure scenarios | `test/unit/eye_closure_scenarios_test.dart` | 16 | tracker + engine at 12 fps: open, blinking, rapid blinks, closed 1/2/3 s, classifier-closed with lagging contour, closed from first frame, EAR fallback, one eye, face lost, poor quality, closure then face lost, looking down/sideways, yawns |
+| Frame conversion | `test/unit/image_convert_test.dart` | 3 | YUV_420_888 to NV21 with strides, truncated planes rejected, rotation candidates |
 | Screens (render) | `test/screenshots/screens_test.dart` | 10 | all 8 reference screens + trip history render without overflow in ar/en |
 
-## 2. Device test checklist (Samsung Galaxy S25 Ultra or similar)
+Render screens at Galaxy S25 Ultra size with a large system font:
+
+```bash
+flutter test test/screenshots --tags screenshots --dart-define=W=412 --dart-define=H=891 \
+  --dart-define=TOP=40 --dart-define=DPR=2 --dart-define=TEXT_SCALE_PCT=130
+```
+
+## 2. Diagnostic round (do this first)
+
+Build: `flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=SAFEDRIVE_DIAGNOSTICS=true`
+(file: `SafeDrive-AI-1.1.0-DIAGNOSTIC-arm64.apk`). It installs over 1.0.0 and keeps your data.
+
+**Parked, engine off, or at home. Phone on a mount or propped up at arm's length, in portrait.**
+
+| # | Action | What to send |
+|---|---|---|
+| D1 | Open the app, Monitoring, tap the orange bug icon, then **Start monitoring**. Look at the camera with eyes open for 15 s. | Screenshot of sections 1–3 (scroll) |
+| D2 | Close **both** eyes for 3 s, then open them. | Screenshot of what appears (alert screen?). Did you **hear** a sound? Did it vibrate? |
+| D3 | Go back to Diagnostics, tap **Share report** (top right), send it to yourself / to me. | The shared text |
+| D4 | Tap **Test critical sound**, then **Stop sound**. | Heard? (yes/no) |
+| D5 | Normal blinking for 60 s, looking at the camera. | Was any alert raised? (should be none) |
+| D6 | Look down at your lap for 3 s. Then look sideways for 4 s. | Alerts seen? |
+| D7 | Repeat D1–D2 in a dim room, then with glasses (and sunglasses, if you wear them). | Share report after each |
+
+How to read section 2 of the report:
+- `processed by ML Kit` stays 0 with `detector errors` > 0: the `last error` text is the root cause.
+- `processed` grows but `faces in last frame` = 0 while your face is visible: watch `rotation used`; the app tries other rotations every 2 s.
+- Face found but no alert with eyes closed: compare `eye-open prob L/R` (should drop below ~0.3) and `openness` (should drop below 0.35).
+
+## 3. Device test checklist (Samsung Galaxy S25 Ultra or similar)
 
 > **All tests below are stationary.** Never close your eyes, simulate drowsiness, or
 > shake the phone while a vehicle is moving. Use a parked car (engine off or P) or a desk.
@@ -76,7 +107,7 @@ friend receives test SMS messages.
 - [ ] Settings → Privacy → disable map tiles: no network traffic in monitoring/trips.
 - [ ] Delete all data: trips gone, contacts remain until removed separately.
 
-## 3. iOS
+## 4. iOS
 Not tested: no macOS build host was available. Required before any iOS use:
 `pod install`, Xcode build, test camera/ML Kit on device, verify the SMS/call composer
 fallbacks and that the background mode does not keep the camera running (iOS forbids it).

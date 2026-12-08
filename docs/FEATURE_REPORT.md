@@ -1,4 +1,9 @@
-# SafeDrive AI: Feature & Security Report (v1.0.0)
+# SafeDrive AI: Feature & Security Report
+
+> **v1.1.0 update:** the v1.0.0 eye-closure detection **FAILED** on the Galaxy S25 Ultra
+> (no frame ever reached the tracker). Root causes, fixes, and the current
+> PASS / FAIL / NOT TESTED table are in `docs/ENGINEERING_AUDIT.md`, which supersedes the
+> status column below. The v1.0.0 table is kept for history.
 
 Status legend: **Implemented**: code complete and covered by automated tests or a verified build.
 **Partial**: works in part, or the code exists but has not been verified on a device. **Not implemented**.

@@ -1,0 +1,259 @@
+import 'package:camera/camera.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/constants/app_info.dart';
+import '../../core/diagnostics/diag_log.dart';
+import '../../core/routing/app_scope.dart';
+import '../../core/services/permission_service.dart';
+import '../../core/theme/app_theme.dart';
+import '../driver_monitoring/data/camera_face_analyzer.dart';
+import '../driver_monitoring/domain/attention_tracker.dart';
+
+/// Developer diagnostics (diagnostic builds only). Shows the real runtime
+/// values of every stage: camera → frame → ML Kit → tracker → engine →
+/// alarm → UI overlay. Nothing here is simulated.
+class DiagnosticsScreen extends StatelessWidget {
+  const DiagnosticsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final sc = context.scope;
+    final s = sc.session;
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: AppColors.bgDeep,
+        appBar: AppBar(
+          backgroundColor: AppColors.bgDeep,
+          title: const Text('Diagnostics', style: TextStyle(fontWeight: FontWeight.w700)),
+          actions: [
+            IconButton(
+              tooltip: 'Share report',
+              icon: const Icon(Icons.ios_share_rounded),
+              onPressed: () => s.native.shareText(buildReport(context)),
+            ),
+          ],
+        ),
+        body: ListenableBuilder(
+          listenable: Listenable.merge([s, s.camera, diagLog]),
+          builder: (context, _) {
+            final cam = s.camera;
+            final st = cam.stats;
+            final a = s.attention;
+            final e = s.alertState;
+            final running = cam.state == CameraState.running;
+            return ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), children: [
+              const _Steps(),
+              Row(children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: running ? AppColors.red : AppColors.cyan),
+                    icon: Icon(running ? Icons.stop_rounded : Icons.play_arrow_rounded),
+                    label: Text(running ? 'Stop monitoring' : 'Start monitoring'),
+                    onPressed: () async {
+                      if (running) {
+                        await s.stopMonitoring();
+                      } else {
+                        await PermissionService().requestSessionPermissions();
+                        if (!s.isSessionActive) await s.startManualSession();
+                        await s.startMonitoring();
+                      }
+                    },
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              if (running && cam.controller != null && cam.controller!.value.isInitialized)
+                Center(
+                  child: SizedBox(
+                    height: 160,
+                    child: AspectRatio(
+                      aspectRatio: 1 / cam.controller!.value.aspectRatio,
+                      child: ClipRRect(borderRadius: BorderRadius.circular(10), child: CameraPreview(cam.controller!)),
+                    ),
+                  ),
+                ),
+              _Section('1. Camera', [
+                ('state', cam.state.name, cam.state == CameraState.running ? _ok : _bad),
+                ('error code', cam.errorCode ?? '-', cam.errorCode == null ? null : _bad),
+                ('preview size', st.previewSize ?? '-', null),
+                ('sensor orientation', '${st.sensorOrientation ?? '-'}°', null),
+                ('rotation used', '${st.rotationUsed ?? '-'}° ${st.rotationLocked ? '(locked: face found)' : '(probing)'}', st.rotationLocked ? _ok : _warn),
+              ]),
+              _Section('2. Frames', [
+                ('format', '${st.formatGroup ?? '-'} (raw ${st.formatRaw ?? '-'})', null),
+                ('planes', '${st.planeCount ?? '-'}', null),
+                ('size / bytes', '${st.width ?? '-'}x${st.height ?? '-'} / ${st.bytes ?? '-'}', null),
+                ('received', '${st.framesReceived}', st.framesReceived > 0 ? _ok : _bad),
+                ('processed by ML Kit', '${st.framesProcessed}', st.framesProcessed > 0 ? _ok : _bad),
+                ('analysis FPS', cam.fps.toStringAsFixed(1), cam.fps >= 5 ? _ok : _warn),
+                ('ML Kit latency', st.lastLatencyMs == null ? '-' : '${st.lastLatencyMs} ms', null),
+                ('conversion failures', '${st.conversionFailures}', st.conversionFailures == 0 ? null : _bad),
+                ('detector errors', '${st.detectorErrors}', st.detectorErrors == 0 ? null : _bad),
+                ('last error', st.lastError ?? '-', st.lastError == null ? null : _bad),
+              ]),
+              _Section('3. Face (ML Kit)', [
+                ('faces in last frame', '${st.facesInLastFrame ?? '-'}', (st.facesInLastFrame ?? 0) > 0 ? _ok : _warn),
+                ('frames with face', '${st.framesWithFace}', null),
+                ('no-face streak', '${st.consecutiveNoFace} frames', st.consecutiveNoFace > 24 ? _warn : null),
+                ('face width / image', _f(st.faceWidthRatio), null),
+                ('eye-open prob L / R', '${_f(st.leftEyeOpen)} / ${_f(st.rightEyeOpen)}', null),
+                ('EAR L / R', '${_f(st.leftEar, 3)} / ${_f(st.rightEar, 3)}', null),
+                ('mouth ratio (MAR)', _f(st.mar), null),
+                ('yaw / pitch / roll', '${_f(st.yaw, 0)}° / ${_f(st.pitch, 0)}° / ${_f(st.roll, 0)}°', null),
+                ('quality', '${_f(st.quality)} (min ${s.tracker.minQuality.toStringAsFixed(2)})',
+                    (st.quality ?? 0) >= s.tracker.minQuality ? _ok : _warn),
+              ]),
+              _Section('4. Tracker', [
+                ('tracking', a.tracking.name, a.tracking == TrackingStatus.ok ? _ok : _warn),
+                ('eyes measurable', a.eyesMeasurable ? 'yes' : 'no', a.eyesMeasurable ? _ok : _warn),
+                ('EAR baseline', _f(s.tracker.baselineEar, 3), null),
+                ('EAR / baseline', _f(a.earRatio), null),
+                ('openness (source)', '${_f(a.openness)} (${a.opennessSource.name})',
+                    a.openness == null ? null : (a.openness! < s.tracker.closedThreshold ? _bad : _ok)),
+                ('closed below', s.tracker.closedThreshold.toStringAsFixed(2), null),
+                ('current closure', '${a.currentClosureMs} ms', a.currentClosureMs >= 1000 ? _bad : null),
+                ('PERCLOS', a.perclos == null ? 'collecting…' : '${(a.perclos! * 100).toStringAsFixed(0)}%', null),
+                ('blinks / min', _f(a.blinksPerMinute, 0), null),
+                ('long closures', '${a.longClosures}', null),
+                ('yawns / nods', '${a.yawnsInWindow} / ${a.nodsInWindow}', null),
+                ('head', '${a.headState.name} down=${a.headDownMs}ms away=${a.awayMs}ms', null),
+              ]),
+              _Section('5. Drowsiness engine', [
+                ('level', e.level.name, _levelColor(e.level.name)),
+                ('active alert', e.activeAlert.name, _levelColor(e.activeAlert.name)),
+                ('reasons', e.reasons.isEmpty ? '-' : e.reasons.map((r) => r.name).join(', '), null),
+                ('escalation stage', '${e.escalationStage}', null),
+                ('last alert raised', s.lastAlertAt == null ? 'never' : '${s.lastAlertLevel?.name} ${_ago(s.lastAlertAt!)} (${s.lastAlertReasons})', null),
+              ]),
+              _Section('6. Delivery', [
+                ('UI overlay shown', '${uiAlertTrace.shown}${uiAlertTrace.changedAt == null ? '' : ' (${_ago(uiAlertTrace.changedAt!)})'}', null),
+                ('alarms started', '${s.alarmsStarted} (no native report: ${s.alarmsWithoutReport})',
+                    s.alarmsWithoutReport > 0 ? _bad : null),
+                ('last alarm', s.lastAlarmAt == null ? 'never' : '${s.lastAlarmReport ?? 'NO NATIVE REPORT'} ${_ago(s.lastAlarmAt!)}',
+                    s.lastAlarmReport == null ? null : (s.lastAlarmReport!.audible ? _ok : _bad)),
+              ]),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                OutlinedButton(onPressed: () => s.debugTestAlarm(critical: false), child: const Text('Test early sound')),
+                OutlinedButton(onPressed: () => s.debugTestAlarm(critical: true), child: const Text('Test critical sound')),
+                OutlinedButton(onPressed: s.debugStopAlarm, child: const Text('Stop sound')),
+                OutlinedButton(onPressed: diagLog.clear, child: const Text('Clear log')),
+              ]),
+              const SizedBox(height: 12),
+              _Section('7. Event log (latest first)', [
+                for (final line in diagLog.lines.reversed.take(60)) ('', line, line.contains('ERROR') ? _bad : null),
+              ]),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+
+  static const _ok = AppColors.green;
+  static const _warn = AppColors.orange;
+  static const _bad = AppColors.red;
+
+  static Color? _levelColor(String n) => switch (n) {
+        'critical' => _bad,
+        'early' => _warn,
+        'normal' => _ok,
+        _ => null,
+      };
+
+  static String _f(double? v, [int d = 2]) => v == null ? '-' : v.toStringAsFixed(d);
+
+  static String _ago(DateTime t) {
+    final s = DateTime.now().difference(t).inSeconds;
+    return s < 60 ? '${s}s ago' : '${s ~/ 60}m ago';
+  }
+
+  /// Plain-text report for sharing: technical values only (no image, name,
+  /// phone number or location).
+  static String buildReport(BuildContext context) {
+    final s = context.scope.session;
+    final st = s.camera.stats;
+    final a = s.attention;
+    final e = s.alertState;
+    final b = StringBuffer()
+      ..writeln('SafeDrive AI diagnostics ${AppInfo.version} @ ${DateTime.now().toIso8601String()}')
+      ..writeln('camera=${s.camera.state.name} err=${s.camera.errorCode} preview=${st.previewSize} '
+          'sensor=${st.sensorOrientation} rot=${st.rotationUsed} locked=${st.rotationLocked}')
+      ..writeln('frame=${st.formatGroup}/${st.formatRaw} planes=${st.planeCount} ${st.width}x${st.height} bytes=${st.bytes}')
+      ..writeln('received=${st.framesReceived} processed=${st.framesProcessed} withFace=${st.framesWithFace} '
+          'fps=${s.camera.fps.toStringAsFixed(1)} latency=${st.lastLatencyMs}ms convFail=${st.conversionFailures} '
+          'detErr=${st.detectorErrors} lastError=${st.lastError}')
+      ..writeln('face: n=${st.facesInLastFrame} width=${_f(st.faceWidthRatio)} probL=${_f(st.leftEyeOpen)} '
+          'probR=${_f(st.rightEyeOpen)} earL=${_f(st.leftEar, 3)} earR=${_f(st.rightEar, 3)} mar=${_f(st.mar)} '
+          'yaw=${_f(st.yaw, 0)} pitch=${_f(st.pitch, 0)} q=${_f(st.quality)}')
+      ..writeln('tracker: ${a.tracking.name} eyes=${a.eyesMeasurable} base=${_f(s.tracker.baselineEar, 3)} '
+          'ratio=${_f(a.earRatio)} open=${_f(a.openness)}(${a.opennessSource.name}) closure=${a.currentClosureMs}ms '
+          'perclos=${_f(a.perclos)} bpm=${_f(a.blinksPerMinute, 0)} long=${a.longClosures}')
+      ..writeln('engine: level=${e.level.name} alert=${e.activeAlert.name} reasons=${e.reasons.map((r) => r.name).join(',')} '
+          'lastAlert=${s.lastAlertLevel?.name}@${s.lastAlertAt?.toIso8601String()}')
+      ..writeln('delivery: overlay=${uiAlertTrace.shown} alarms=${s.alarmsStarted} noReport=${s.alarmsWithoutReport} '
+          'last=${s.lastAlarmReport}')
+      ..writeln('--- log ---');
+    for (final l in diagLog.lines) {
+      b.writeln(l);
+    }
+    return b.toString();
+  }
+}
+
+class _Steps extends StatelessWidget {
+  const _Steps();
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.orange.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.orange.withValues(alpha: 0.4)),
+        ),
+        child: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: Text(
+            'وضع التشخيص — للاختبار والسيارة متوقفة فقط.\n'
+            '١) شغّل المراقبة وانظر للكاميرا ١٥ ثانية بعينين مفتوحتين.\n'
+            '٢) أغمض عينيك ٣ ثوانٍ ثم افتحهما.\n'
+            '٣) اضغط زر المشاركة أعلى الشاشة وأرسل التقرير.',
+            style: TextStyle(fontSize: 13, height: 1.5),
+          ),
+        ),
+      );
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title, this.rows);
+  final String title;
+  final List<(String, String, Color?)> rows;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.cyan)),
+          const SizedBox(height: 6),
+          for (final r in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1.5),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (r.$1.isNotEmpty)
+                  SizedBox(width: 150, child: Text(r.$1, style: const TextStyle(fontSize: 12, color: AppColors.textMuted))),
+                Expanded(
+                  child: Text(r.$2,
+                      style: TextStyle(fontSize: 12, fontFamily: 'monospace', color: r.$3 ?? AppColors.text)),
+                ),
+              ]),
+            ),
+        ]),
+      );
+}
