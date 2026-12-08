@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.ContactsContract
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -136,11 +137,14 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
                     result.success(a)
                 }
 
+                "pickContact" -> pickContact(result)
+
                 "shareText" -> {
                     val text = call.argument<String>("text") ?: ""
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, text.take(500))
+                        // Diagnostic reports are a few KB; cap only to bound memory.
+                        putExtra(Intent.EXTRA_TEXT, text.take(100_000))
                     }
                     activity.startActivity(Intent.createChooser(send, null))
                     result.success(null)
@@ -193,7 +197,63 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
         )
     }
 
+    // --- Contact picker -------------------------------------------------
+    // System picker for one phone number: Android grants temporary read
+    // access to the chosen row only, so no READ_CONTACTS permission is needed
+    // and the rest of the address book is never visible to the app.
+    private var pendingPick: MethodChannel.Result? = null
+
+    private fun pickContact(result: MethodChannel.Result) {
+        if (pendingPick != null) {
+            result.error("busy", "picker already open", null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        if (intent.resolveActivity(activity.packageManager) == null) {
+            result.success(mapOf("status" to "unavailable"))
+            return
+        }
+        pendingPick = result
+        try {
+            activity.startActivityForResult(intent, REQ_PICK_CONTACT)
+        } catch (e: Exception) {
+            pendingPick = null
+            result.success(mapOf("status" to "unavailable"))
+        }
+    }
+
+    /** Called by MainActivity. Returns true if the result was ours. */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != REQ_PICK_CONTACT) return false
+        val r = pendingPick ?: return true
+        pendingPick = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            r.success(mapOf("status" to "cancelled"))
+            return true
+        }
+        try {
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+            )
+            activity.contentResolver.query(uri, projection, null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val name = c.getString(0)?.trim()?.take(60) ?: ""
+                    val number = c.getString(1)?.trim()?.take(32) ?: ""
+                    r.success(mapOf("status" to "ok", "name" to name, "phone" to number))
+                    return true
+                }
+            }
+            r.success(mapOf("status" to "failed"))
+        } catch (e: Exception) {
+            r.success(mapOf("status" to "failed"))
+        }
+        return true
+    }
+
     companion object {
+        private const val REQ_PICK_CONTACT = 7301
         @Volatile
         var pendingLaunchAction: String? = null
     }

@@ -815,4 +815,83 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get sensorsUnavailable => 'حساسات الحركة غير متاحة';
+
+  @override
+  String get reasonRepeatedClosures => 'إغماض متكرر للعين خلال الدقائق الأخيرة';
+
+  @override
+  String get monStationaryPaused =>
+      'السيارة متوقفة: تنبيه إغماض العين الفوري متوقف مؤقتاً، وتُسجَّل علامات التعب';
+
+  @override
+  String get contactPickFromPhone => 'اختيار من جهات الاتصال';
+
+  @override
+  String get contactPickNone => 'لم يتم اختيار جهة اتصال';
+
+  @override
+  String get navProfile => 'الملف الشخصي';
+
+  @override
+  String get profileTitle => 'الملف الشخصي';
+
+  @override
+  String get onbWelcome => 'مرحباً بك في SafeDrive AI';
+
+  @override
+  String get onbSubtitle =>
+      'أدخل معلوماتك الأساسية. تُحفظ مشفّرة على جهازك فقط، ويمكنك تعديلها لاحقاً.';
+
+  @override
+  String get onbStart => 'ابدأ';
+
+  @override
+  String get profName => 'الاسم الكامل';
+
+  @override
+  String get profBirthYear => 'سنة الميلاد (اختياري)';
+
+  @override
+  String get profBloodType => 'فصيلة الدم (اختياري)';
+
+  @override
+  String get profVehicle => 'السيارة أو رقم اللوحة (اختياري)';
+
+  @override
+  String get profNotes => 'ملاحظات طبية للطوارئ (اختياري)';
+
+  @override
+  String get profShareInSos => 'إرفاق هذه المعلومات برسائل الطوارئ';
+
+  @override
+  String get profShareInSosHint =>
+      'تُرسل فقط إلى جهات اتصال الطوارئ عند طلب المساعدة';
+
+  @override
+  String get profEdit => 'تعديل المعلومات';
+
+  @override
+  String get profDelete => 'حذف الملف الشخصي';
+
+  @override
+  String get profDeleteConfirm => 'سيتم حذف معلوماتك الشخصية من هذا الجهاز.';
+
+  @override
+  String get profInvalidYear => 'سنة غير صالحة';
+
+  @override
+  String get profInvalidText => 'نص غير صالح أو طويل جداً';
+
+  @override
+  String get profNotSet => 'غير محدد';
+
+  @override
+  String get profAge => 'العمر';
+
+  @override
+  String get profSaved => 'تم الحفظ';
+
+  @override
+  String get profPrivacyNote =>
+      'لا تُرسل معلوماتك إلى أي خادم. تبقى على جهازك فقط.';
 }

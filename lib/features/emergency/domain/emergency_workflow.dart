@@ -39,6 +39,7 @@ class EmergencyConfig {
     this.callPrimaryContact = true,
     this.messageTemplate = defaultTemplateAr,
     this.locale = 'ar',
+    this.profileLine,
   });
 
   final int crashCountdownSec;
@@ -46,6 +47,9 @@ class EmergencyConfig {
   final bool callPrimaryContact;
   final String messageTemplate;
   final String locale;
+
+  /// Optional driver info line (only when the user enabled sharing).
+  final String? profileLine;
 
   static const defaultTemplateAr =
       'رسالة طوارئ من SafeDrive AI: قد أحتاج إلى مساعدة عاجلة أثناء القيادة. يُرجى التواصل معي فوراً.';
@@ -176,6 +180,7 @@ class EmergencyWorkflow extends ChangeNotifier {
 
   String buildMessage(LocationFix? loc) {
     final b = StringBuffer(config.messageTemplate.trim());
+    if (config.profileLine != null && config.profileLine!.isNotEmpty) b.write('\n${config.profileLine}');
     final ar = config.locale == 'ar';
     if (loc != null) {
       b.write('\n${ar ? 'الموقع' : 'Location'}: ${mapsLink(loc.lat, loc.lon)}');

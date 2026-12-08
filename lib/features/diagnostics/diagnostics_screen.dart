@@ -120,6 +120,8 @@ class DiagnosticsScreen extends StatelessWidget {
                 ('head', '${a.headState.name} down=${a.headDownMs}ms away=${a.awayMs}ms', null),
               ]),
               _Section('5. Drowsiness engine', [
+                ('vehicle motion', '${e.motion.name}${s.debugTreatAsMoving ? ' (TEST OVERRIDE)' : ''}', null),
+                ('long closures (5 min)', '${a.longClosuresInWindow} (orange at ${s.tracker.longClosuresEarly})', null),
                 ('level', e.level.name, _levelColor(e.level.name)),
                 ('active alert', e.activeAlert.name, _levelColor(e.activeAlert.name)),
                 ('reasons', e.reasons.isEmpty ? '-' : e.reasons.map((r) => r.name).join(', '), null),
@@ -133,6 +135,14 @@ class DiagnosticsScreen extends StatelessWidget {
                 ('last alarm', s.lastAlarmAt == null ? 'never' : '${s.lastAlarmReport ?? 'NO NATIVE REPORT'} ${_ago(s.lastAlarmAt!)}',
                     s.lastAlarmReport == null ? null : (s.lastAlarmReport!.audible ? _ok : _bad)),
               ]),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Test: treat vehicle as moving', style: TextStyle(fontSize: 14)),
+                subtitle: const Text('Allows testing the red eye-closure alarm while parked. Diagnostic build only.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                value: s.debugTreatAsMoving,
+                onChanged: (v) => s.debugTreatAsMoving = v,
+              ),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 OutlinedButton(onPressed: () => s.debugTestAlarm(critical: false), child: const Text('Test early sound')),
                 OutlinedButton(onPressed: () => s.debugTestAlarm(critical: true), child: const Text('Test critical sound')),
@@ -190,7 +200,8 @@ class DiagnosticsScreen extends StatelessWidget {
           'ratio=${_f(a.earRatio)} open=${_f(a.openness)}(${a.opennessSource.name}) closure=${a.currentClosureMs}ms '
           'perclos=${_f(a.perclos)} bpm=${_f(a.blinksPerMinute, 0)} long=${a.longClosures}')
       ..writeln('engine: level=${e.level.name} alert=${e.activeAlert.name} reasons=${e.reasons.map((r) => r.name).join(',')} '
-          'lastAlert=${s.lastAlertLevel?.name}@${s.lastAlertAt?.toIso8601String()}')
+          'lastAlert=${s.lastAlertLevel?.name}@${s.lastAlertAt?.toIso8601String()} motion=${e.motion.name} '
+          'override=${s.debugTreatAsMoving} longWin=${a.longClosuresInWindow}')
       ..writeln('delivery: overlay=${uiAlertTrace.shown} alarms=${s.alarmsStarted} noReport=${s.alarmsWithoutReport} '
           'last=${s.lastAlarmReport}')
       ..writeln('--- log ---');

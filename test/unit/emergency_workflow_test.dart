@@ -135,4 +135,13 @@ void main() {
     expect(normalisePhone('+97455550001; rm'), isNull);
     expect(maskPhone('+97455550001'), '+974****0001');
   });
+
+  test('numbers picked from the address book are cleaned, then still validated', () {
+    expect(cleanPickedPhone('+974 5555-1234'), '+97455551234');
+    expect(cleanPickedPhone('٠٠٩٧٤ ٥٥٥٥ ١٢٣٤'), '+97455551234');
+    expect(cleanPickedPhone('(0097) 4-555'), '+974555');
+    expect(cleanPickedPhone('5555 1234'), '55551234');
+    expect(normalisePhone(cleanPickedPhone('*#06#; DROP TABLE')), isNull);
+    expect(normalisePhone(cleanPickedPhone('555+1234')), '5551234');
+  });
 }

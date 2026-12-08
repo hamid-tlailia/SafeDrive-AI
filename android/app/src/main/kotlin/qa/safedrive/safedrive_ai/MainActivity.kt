@@ -31,6 +31,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @Deprecated("FlutterActivity still routes results through this callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (bridge?.onActivityResult(requestCode, resultCode, data) == true) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onDestroy() {
         bridge?.dispose()
         bridge = null

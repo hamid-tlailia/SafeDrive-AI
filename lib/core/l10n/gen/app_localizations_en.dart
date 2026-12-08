@@ -819,4 +819,85 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sensorsUnavailable => 'Motion sensors unavailable';
+
+  @override
+  String get reasonRepeatedClosures =>
+      'Repeated eye closures in the last minutes';
+
+  @override
+  String get monStationaryPaused =>
+      'Vehicle stopped: instant eye-closure alarm paused; fatigue signs are still recorded';
+
+  @override
+  String get contactPickFromPhone => 'Choose from phone contacts';
+
+  @override
+  String get contactPickNone => 'No contact selected';
+
+  @override
+  String get navProfile => 'Profile';
+
+  @override
+  String get profileTitle => 'Profile';
+
+  @override
+  String get onbWelcome => 'Welcome to SafeDrive AI';
+
+  @override
+  String get onbSubtitle =>
+      'Enter your basic information. It is stored encrypted on this device only and you can edit it later.';
+
+  @override
+  String get onbStart => 'Get started';
+
+  @override
+  String get profName => 'Full name';
+
+  @override
+  String get profBirthYear => 'Year of birth (optional)';
+
+  @override
+  String get profBloodType => 'Blood type (optional)';
+
+  @override
+  String get profVehicle => 'Car or plate number (optional)';
+
+  @override
+  String get profNotes => 'Medical notes for emergencies (optional)';
+
+  @override
+  String get profShareInSos => 'Include this information in emergency messages';
+
+  @override
+  String get profShareInSosHint =>
+      'Sent only to your emergency contacts when help is requested';
+
+  @override
+  String get profEdit => 'Edit information';
+
+  @override
+  String get profDelete => 'Delete profile';
+
+  @override
+  String get profDeleteConfirm =>
+      'Your personal information will be deleted from this device.';
+
+  @override
+  String get profInvalidYear => 'Invalid year';
+
+  @override
+  String get profInvalidText => 'Invalid or too long';
+
+  @override
+  String get profNotSet => 'Not set';
+
+  @override
+  String get profAge => 'Age';
+
+  @override
+  String get profSaved => 'Saved';
+
+  @override
+  String get profPrivacyNote =>
+      'Your information is never sent to any server. It stays on this device.';
 }

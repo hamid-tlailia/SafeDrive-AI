@@ -152,6 +152,24 @@ class _ContactFormState extends State<_ContactForm> {
     super.dispose();
   }
 
+  /// Prefills the form from the system contact picker. The user still
+  /// reviews and saves; validation is unchanged.
+  Future<void> _pick() async {
+    final l = context.l10n;
+    final picked = await context.scope.native.pickContact();
+    if (!mounted) return;
+    if (picked == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(l.contactPickNone)));
+      return;
+    }
+    setState(() {
+      final name = validateName(picked.name);
+      if (name != null) _name.text = name;
+      _phone.text = cleanPickedPhone(picked.phone);
+    });
+    _form.currentState?.validate();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -162,7 +180,16 @@ class _ContactFormState extends State<_ContactForm> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(widget.existing == null ? l.contactAdd : l.contactEdit,
               style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.contacts_rounded),
+              label: Text(l.contactPickFromPhone),
+              onPressed: _pick,
+            ),
+          ),
+          const SizedBox(height: 12),
           TextFormField(
             controller: _name,
             maxLength: 60,

@@ -14,6 +14,7 @@ import 'features/drowsiness/presentation/alert_screens.dart';
 import 'features/emergency/domain/emergency_models.dart';
 import 'features/emergency/domain/emergency_workflow.dart';
 import 'features/emergency/presentation/emergency_screens.dart';
+import 'features/profile/presentation/profile_screens.dart';
 import 'features/settings/presentation/settings_pages.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/trips/presentation/trip_screens.dart';
@@ -139,11 +140,19 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    final app = context.scope.app;
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) => app.needsOnboarding ? const OnboardingScreen() : _shell(context),
+    );
+  }
+
+  Widget _shell(BuildContext context) {
     final l = context.l10n;
     final pages = [
-      DashboardScreen(onOpenSettings: () => setState(() => _tab = 2)),
+      DashboardScreen(onOpenSettings: () => Navigator.of(context).pushNamed(Routes.settings)),
       const TripHistoryScreen(key: ValueKey('trips'), embedded: true),
-      const SettingsScreen(embedded: true),
+      const ProfileScreen(),
     ];
     return Scaffold(
       body: IndexedStack(index: _tab, children: pages),
@@ -156,7 +165,7 @@ class _HomeShellState extends State<HomeShell> {
         items: [
           (Icons.home_rounded, l.navHome),
           (Icons.directions_car_filled_outlined, l.navTrips),
-          (Icons.settings_rounded, l.navSettings),
+          (Icons.person_rounded, l.navProfile),
         ],
       ),
     );

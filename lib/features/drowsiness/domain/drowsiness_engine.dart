@@ -1,9 +1,10 @@
 import '../../driver_monitoring/domain/attention_tracker.dart';
 import 'drowsiness_config.dart';
+import 'motion_context.dart';
 
 enum DrowsinessLevel { unavailable, normal, early, critical }
 
-enum DrowsinessReason { prolongedClosure, perclos, yawning, nodding, headDown, distraction, combined }
+enum DrowsinessReason { prolongedClosure, repeatedClosures, perclos, yawning, nodding, headDown, distraction, combined }
 
 /// Output of the engine after each attention snapshot.
 class DrowsinessState {
@@ -15,6 +16,7 @@ class DrowsinessState {
     this.alertStartedAt,
     this.newAlert = false,
     this.escalated = false,
+    this.motion = MotionContext.unknown,
   });
 
   static const initial = DrowsinessState(
@@ -40,6 +42,9 @@ class DrowsinessState {
 
   /// True only on the update where a critical alert escalated.
   final bool escalated;
+
+  /// Vehicle motion context used for this decision.
+  final MotionContext motion;
 }
 
 /// Multi-signal, persistence-based drowsiness classifier with cooldowns and
@@ -64,22 +69,35 @@ class DrowsinessEngine {
     _earlySince = _earlyCooldownUntil = _criticalSuppressedUntil = _calmSince = _lastEscalation = null;
   }
 
-  DrowsinessState update(AttentionSnapshot s) {
+  /// Policy:
+  /// - EARLY (orange) = fatigue evidence accumulated over time: repeated long
+  ///   eye closures, PERCLOS, yawns, nods, looking away while moving. A single
+  ///   isolated eye closure does NOT raise an early warning by itself; it is
+  ///   recorded and counts as evidence once it ends.
+  /// - CRITICAL (red) = immediate danger: eyes closed >= criticalClosureMs or
+  ///   head down while the vehicle is moving (or motion unknown: fail-safe),
+  ///   or strong drowsiness evidence (PERCLOS critical, repeated nods, three
+  ///   independent early signals) in any context.
+  /// - Vehicle confirmed stationary: eye closures and looking away are not an
+  ///   immediate danger, so no critical alarm for them; closures still count
+  ///   toward the fatigue evidence.
+  DrowsinessState update(AttentionSnapshot s, {MotionContext motion = MotionContext.unknown}) {
     final now = s.time;
     final early = <DrowsinessReason>{};
     final critical = <DrowsinessReason>{};
+    final moving = motion != MotionContext.stationary;
 
     if (s.isTracking) {
-      if (s.currentClosureMs >= _cfg.criticalClosureMs) critical.add(DrowsinessReason.prolongedClosure);
+      if (moving && s.currentClosureMs >= _cfg.criticalClosureMs) critical.add(DrowsinessReason.prolongedClosure);
       if (s.perclos != null && s.perclos! >= _cfg.perclosCritical) critical.add(DrowsinessReason.perclos);
       if (s.nodsInWindow >= _cfg.nodsCritical) critical.add(DrowsinessReason.nodding);
-      if (s.headDownMs >= _cfg.headDownCriticalMs) critical.add(DrowsinessReason.headDown);
+      if (moving && s.headDownMs >= _cfg.headDownCriticalMs) critical.add(DrowsinessReason.headDown);
 
-      if (s.currentClosureMs >= _cfg.earlyClosureMs) early.add(DrowsinessReason.prolongedClosure);
+      if (s.longClosuresInWindow >= _cfg.longClosuresEarly) early.add(DrowsinessReason.repeatedClosures);
       if (s.perclos != null && s.perclos! >= _cfg.perclosEarly) early.add(DrowsinessReason.perclos);
       if (s.yawnsInWindow >= _cfg.yawnsEarly) early.add(DrowsinessReason.yawning);
       if (s.nodsInWindow >= _cfg.nodsEarly) early.add(DrowsinessReason.nodding);
-      if (s.awayMs >= _cfg.distractionMs) early.add(DrowsinessReason.distraction);
+      if (moving && s.awayMs >= _cfg.distractionMs) early.add(DrowsinessReason.distraction);
 
       // Three independent early signals together are treated as critical.
       if (early.length >= 3) critical.add(DrowsinessReason.combined);
@@ -134,10 +152,10 @@ class DrowsinessEngine {
       }
     } else if (active == DrowsinessLevel.normal && early.isNotEmpty) {
       final persisted = now.difference(_earlySince!).inMilliseconds >= _cfg.earlyPersistenceMs;
-      // A long closure and looking away are already time-qualified (they
-      // need earlyClosureMs / distractionMs to fire); two distinct signals are
-      // corroborating evidence — none of these needs the extra persistence wait.
-      final immediate = early.contains(DrowsinessReason.prolongedClosure) ||
+      // Repeated closures and looking away are already time-qualified; two
+      // distinct signals are corroborating evidence: none of these needs the
+      // extra persistence wait.
+      final immediate = early.contains(DrowsinessReason.repeatedClosures) ||
           early.contains(DrowsinessReason.distraction) ||
           early.length >= 2;
       final cooledDown = _earlyCooldownUntil == null || now.isAfter(_earlyCooldownUntil!);
@@ -166,6 +184,7 @@ class DrowsinessEngine {
       alertStartedAt: started,
       newAlert: newAlert,
       escalated: escalated,
+      motion: motion,
     );
     return _state;
   }

@@ -10,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/attention_chart.dart';
 import '../../../shared/widgets/glow_widgets.dart';
 import '../data/camera_face_analyzer.dart';
+import '../../drowsiness/domain/motion_context.dart';
 import '../domain/attention_tracker.dart';
 
 class MonitoringScreen extends StatelessWidget {
@@ -67,6 +68,18 @@ class MonitoringScreen extends StatelessWidget {
                     offset: const Offset(0, -22),
                     child: Center(child: StatusChip(label: chipText, color: chipColor, icon: chipIcon)),
                   ),
+                  if (tracking && s.alertState.motion == MotionContext.stationary)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(children: [
+                        const Icon(Icons.local_parking_rounded, color: AppColors.textMuted, size: 18),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(l.monStationaryPaused,
+                              style: const TextStyle(color: AppColors.textMuted, fontSize: 13)),
+                        ),
+                      ]),
+                    ),
                   Row(children: [
                     Expanded(
                       child: StatTile(

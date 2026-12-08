@@ -11,6 +11,7 @@ import '../domain/drowsiness_engine.dart';
 
 String reasonText(AppLocalizations l, DrowsinessReason r) => switch (r) {
       DrowsinessReason.prolongedClosure => l.reasonProlongedClosure,
+      DrowsinessReason.repeatedClosures => l.reasonRepeatedClosures,
       DrowsinessReason.perclos => l.reasonPerclos,
       DrowsinessReason.yawning => l.reasonYawning,
       DrowsinessReason.nodding => l.reasonNodding,

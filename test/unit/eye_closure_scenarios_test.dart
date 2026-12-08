@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safedrive_ai/features/driver_monitoring/domain/attention_tracker.dart';
 import 'package:safedrive_ai/features/driver_monitoring/domain/face_metrics.dart';
 import 'package:safedrive_ai/features/drowsiness/domain/drowsiness_engine.dart';
+import 'package:safedrive_ai/features/drowsiness/domain/motion_context.dart';
 
 import 'test_helpers.dart';
 
@@ -41,7 +42,8 @@ FaceSample face(
 FaceSample shutEyesContourLag(DateTime t) => face(t, left: 0.04, right: 0.06, ear: 0.21);
 
 class Run {
-  Run() : tracker = AttentionTracker(), engine = DrowsinessEngine();
+  Run({this.motion = MotionContext.unknown}) : tracker = AttentionTracker(), engine = DrowsinessEngine();
+  MotionContext motion;
   final AttentionTracker tracker;
   final DrowsinessEngine engine;
   final levels = <DrowsinessLevel>[];
@@ -55,7 +57,7 @@ class Run {
     for (var i = 0; i < n; i++) {
       final t = t0.add(Duration(milliseconds: (sec * 1000).round()));
       snap = tracker.add(f(t));
-      state = engine.update(snap);
+      state = engine.update(snap, motion: motion);
       levels.add(state.level);
       if (state.newAlert) raised.add(state.activeAlert);
       sec += 1 / fps;
@@ -95,13 +97,72 @@ void main() {
     expect(r.raised.contains(DrowsinessLevel.critical), isFalse);
   });
 
-  for (final c in [(1.0, DrowsinessLevel.early), (2.0, DrowsinessLevel.critical), (3.0, DrowsinessLevel.critical)]) {
-    test('eyes closed ${c.$1.toStringAsFixed(0)} s => ${c.$2.name} alert', () {
-      final r = Run()..play(30, (t) => face(t));
-      r.play(c.$1 + 0.1, (t) => face(t, left: 0.03, right: 0.03, ear: 0.06));
-      expect(r.raised, contains(c.$2));
+  FaceSample closed(DateTime t) => face(t, left: 0.03, right: 0.03, ear: 0.06);
+
+  test('a single 1 s eye closure is recorded but raises no warning', () {
+    final r = Run()..play(30, (t) => face(t));
+    r.play(1.2, closed);
+    r.play(3, (t) => face(t));
+    expect(r.raised, isEmpty);
+    expect(r.snap.longClosuresInWindow, 1);
+  });
+
+  test('a single 1.5 s eye closure raises no warning and no orange-to-red jump', () {
+    final r = Run()..play(30, (t) => face(t));
+    r.play(1.6, closed);
+    r.play(3, (t) => face(t));
+    expect(r.raised, isEmpty);
+  });
+
+  test('two 1.2 s closures within 5 minutes => early (fatigue) warning', () {
+    final r = Run()..play(30, (t) => face(t));
+    r.play(1.3, closed);
+    r.play(60, (t) => face(t));
+    r.play(1.3, closed);
+    r.play(1, (t) => face(t));
+    expect(r.raised, [DrowsinessLevel.early]);
+    expect(r.state.reasons, contains(DrowsinessReason.repeatedClosures));
+  });
+
+  test('two long closures 6 minutes apart are not repeated fatigue', () {
+    final r = Run()..play(30, (t) => face(t));
+    r.play(1.3, closed);
+    r.play(360, blinking(r));
+    r.play(1.3, closed);
+    r.play(1, (t) => face(t));
+    expect(r.raised, isEmpty);
+  });
+
+  for (final sec in [2.0, 3.0]) {
+    test('eyes closed ${sec.toStringAsFixed(0)} s while moving => critical directly (no orange first)', () {
+      final r = Run(motion: MotionContext.moving)..play(30, (t) => face(t));
+      r.play(sec + 0.1, closed);
+      expect(r.raised, [DrowsinessLevel.critical]);
     });
   }
+
+  test('eyes closed 3 s with GPS unavailable (unknown) => critical (fail-safe)', () {
+    final r = Run()..play(30, (t) => face(t));
+    r.play(3.1, closed);
+    expect(r.raised, [DrowsinessLevel.critical]);
+  });
+
+  test('eyes closed 3 s while confirmed stationary => no alarm, counted as evidence', () {
+    final r = Run(motion: MotionContext.stationary)..play(30, (t) => face(t));
+    r.play(3.1, closed);
+    r.play(2, (t) => face(t));
+    expect(r.raised, isEmpty);
+    expect(r.snap.longClosuresInWindow, 1);
+  });
+
+  test('stationary: a second long closure soon after => early fatigue warning', () {
+    final r = Run(motion: MotionContext.stationary)..play(30, (t) => face(t));
+    r.play(3.1, closed);
+    r.play(20, (t) => face(t));
+    r.play(3.1, closed);
+    r.play(1, (t) => face(t));
+    expect(r.raised, [DrowsinessLevel.early]);
+  });
 
   test('ROOT CAUSE: classifier says shut but contour lags => still detected as closure', () {
     final r = Run()..play(30, (t) => face(t));

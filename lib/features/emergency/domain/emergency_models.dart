@@ -52,6 +52,27 @@ String? normalisePhone(String raw) {
   return s;
 }
 
+/// Cleans a number taken from the address book before it is shown in the
+/// form: Arabic-Indic / Persian digits to Western, separators removed and an
+/// international "00" prefix turned into "+". The result is still validated by
+/// [normalisePhone] when the contact is saved.
+String cleanPickedPhone(String raw) {
+  final b = StringBuffer();
+  for (final r in raw.runes) {
+    if (r >= 0x0660 && r <= 0x0669) {
+      b.writeCharCode(0x30 + r - 0x0660);
+    } else if (r >= 0x06F0 && r <= 0x06F9) {
+      b.writeCharCode(0x30 + r - 0x06F0);
+    } else if ((r >= 0x30 && r <= 0x39) || r == 0x2B) {
+      b.writeCharCode(r);
+    }
+  }
+  var s = b.toString();
+  if (s.startsWith('00')) s = '+${s.substring(2)}';
+  if (s.lastIndexOf('+') > 0) s = s.replaceAll('+', '');
+  return s;
+}
+
 String? validateName(String raw) {
   final s = raw.trim();
   if (s.isEmpty || s.length > 60) return null;

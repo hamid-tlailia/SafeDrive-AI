@@ -1606,6 +1606,156 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'حساسات الحركة غير متاحة'**
   String get sensorsUnavailable;
+
+  /// No description provided for @reasonRepeatedClosures.
+  ///
+  /// In ar, this message translates to:
+  /// **'إغماض متكرر للعين خلال الدقائق الأخيرة'**
+  String get reasonRepeatedClosures;
+
+  /// No description provided for @monStationaryPaused.
+  ///
+  /// In ar, this message translates to:
+  /// **'السيارة متوقفة: تنبيه إغماض العين الفوري متوقف مؤقتاً، وتُسجَّل علامات التعب'**
+  String get monStationaryPaused;
+
+  /// No description provided for @contactPickFromPhone.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختيار من جهات الاتصال'**
+  String get contactPickFromPhone;
+
+  /// No description provided for @contactPickNone.
+  ///
+  /// In ar, this message translates to:
+  /// **'لم يتم اختيار جهة اتصال'**
+  String get contactPickNone;
+
+  /// No description provided for @navProfile.
+  ///
+  /// In ar, this message translates to:
+  /// **'الملف الشخصي'**
+  String get navProfile;
+
+  /// No description provided for @profileTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الملف الشخصي'**
+  String get profileTitle;
+
+  /// No description provided for @onbWelcome.
+  ///
+  /// In ar, this message translates to:
+  /// **'مرحباً بك في SafeDrive AI'**
+  String get onbWelcome;
+
+  /// No description provided for @onbSubtitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'أدخل معلوماتك الأساسية. تُحفظ مشفّرة على جهازك فقط، ويمكنك تعديلها لاحقاً.'**
+  String get onbSubtitle;
+
+  /// No description provided for @onbStart.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابدأ'**
+  String get onbStart;
+
+  /// No description provided for @profName.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاسم الكامل'**
+  String get profName;
+
+  /// No description provided for @profBirthYear.
+  ///
+  /// In ar, this message translates to:
+  /// **'سنة الميلاد (اختياري)'**
+  String get profBirthYear;
+
+  /// No description provided for @profBloodType.
+  ///
+  /// In ar, this message translates to:
+  /// **'فصيلة الدم (اختياري)'**
+  String get profBloodType;
+
+  /// No description provided for @profVehicle.
+  ///
+  /// In ar, this message translates to:
+  /// **'السيارة أو رقم اللوحة (اختياري)'**
+  String get profVehicle;
+
+  /// No description provided for @profNotes.
+  ///
+  /// In ar, this message translates to:
+  /// **'ملاحظات طبية للطوارئ (اختياري)'**
+  String get profNotes;
+
+  /// No description provided for @profShareInSos.
+  ///
+  /// In ar, this message translates to:
+  /// **'إرفاق هذه المعلومات برسائل الطوارئ'**
+  String get profShareInSos;
+
+  /// No description provided for @profShareInSosHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'تُرسل فقط إلى جهات اتصال الطوارئ عند طلب المساعدة'**
+  String get profShareInSosHint;
+
+  /// No description provided for @profEdit.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعديل المعلومات'**
+  String get profEdit;
+
+  /// No description provided for @profDelete.
+  ///
+  /// In ar, this message translates to:
+  /// **'حذف الملف الشخصي'**
+  String get profDelete;
+
+  /// No description provided for @profDeleteConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'سيتم حذف معلوماتك الشخصية من هذا الجهاز.'**
+  String get profDeleteConfirm;
+
+  /// No description provided for @profInvalidYear.
+  ///
+  /// In ar, this message translates to:
+  /// **'سنة غير صالحة'**
+  String get profInvalidYear;
+
+  /// No description provided for @profInvalidText.
+  ///
+  /// In ar, this message translates to:
+  /// **'نص غير صالح أو طويل جداً'**
+  String get profInvalidText;
+
+  /// No description provided for @profNotSet.
+  ///
+  /// In ar, this message translates to:
+  /// **'غير محدد'**
+  String get profNotSet;
+
+  /// No description provided for @profAge.
+  ///
+  /// In ar, this message translates to:
+  /// **'العمر'**
+  String get profAge;
+
+  /// No description provided for @profSaved.
+  ///
+  /// In ar, this message translates to:
+  /// **'تم الحفظ'**
+  String get profSaved;
+
+  /// No description provided for @profPrivacyNote.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا تُرسل معلوماتك إلى أي خادم. تبقى على جهازك فقط.'**
+  String get profPrivacyNote;
 }
 
 class _AppLocalizationsDelegate

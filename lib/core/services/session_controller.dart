@@ -7,6 +7,7 @@ import '../../features/driver_monitoring/data/camera_face_analyzer.dart';
 import '../../features/driver_monitoring/domain/attention_tracker.dart';
 import '../../features/driver_monitoring/domain/face_metrics.dart';
 import '../../features/drowsiness/domain/drowsiness_engine.dart';
+import '../../features/drowsiness/domain/motion_context.dart';
 import '../../features/driving_detection/domain/driving_detector.dart';
 import '../../features/emergency/domain/emergency_models.dart';
 import '../../features/emergency/domain/emergency_workflow.dart';
@@ -55,6 +56,24 @@ class SessionController extends ChangeNotifier {
   DrivingStatus drivingStatus = const DrivingStatus(state: DrivingState.idle, confidence: 0, manual: false);
   AttentionSnapshot attention = AttentionSnapshot.initial(DateTime.now());
   DrowsinessState alertState = DrowsinessState.initial;
+
+  /// Vehicle motion from GPS, used to decide whether an eye closure is an
+  /// immediate danger. Unknown (no reliable GPS) is treated as moving.
+  final motionContext = MotionContextEstimator();
+
+  /// Diagnostic builds only: treat the vehicle as moving so the immediate
+  /// (red) alarm can be tested while parked. Has no effect in production.
+  bool get debugTreatAsMoving => _debugTreatAsMoving;
+  bool _debugTreatAsMoving = false;
+  set debugTreatAsMoving(bool v) {
+    if (!kDiagnosticsBuild) return;
+    _debugTreatAsMoving = v;
+    diagLog.add('test override: treat as moving = $v');
+    notifyListeners();
+  }
+
+  MotionContext currentMotion(DateTime now) =>
+      kDiagnosticsBuild && _debugTreatAsMoving ? MotionContext.moving : motionContext.at(now);
 
   // --- Delivery verification (diagnostics) -------------------------------
   /// Last alert raised by the engine and when.
@@ -240,6 +259,7 @@ class SessionController extends ChangeNotifier {
   // ---------------------------------------------------------------------
 
   void _onGps(SpeedReading r) {
+    motionContext.onSpeed(r.speedMps, r.speedAccuracyMps, r.time);
     driving.onSpeed(r.speedMps, r.speedAccuracyMps, r.time);
     crash.onSpeed(r.speedMps, r.time);
     gpsAvailable = true;
@@ -277,8 +297,10 @@ class SessionController extends ChangeNotifier {
     final prevTracking = attention.tracking;
     attention = tracker.add(sample);
     final prev = alertState;
-    alertState = drowsiness.update(attention);
     final now = attention.time;
+    final motion = currentMotion(now);
+    alertState = drowsiness.update(attention, motion: motion);
+    if (motion != prev.motion) diagLog.add('motion: ${prev.motion.name} -> ${motion.name}');
     if (attention.tracking != prevTracking) diagLog.add('tracker: ${prevTracking.name} -> ${attention.tracking.name}');
     if (alertState.level != prev.level) {
       diagLog.add('engine: level ${prev.level.name} -> ${alertState.level.name} '

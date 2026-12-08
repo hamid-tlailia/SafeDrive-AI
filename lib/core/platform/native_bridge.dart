@@ -127,6 +127,18 @@ class NativeBridge {
 
   Future<void> shareText(String text) => _call<void>('shareText', {'text': text});
 
+  /// Opens the system contact picker for a single phone number. The values
+  /// come from the user's address book and are untrusted: callers must
+  /// normalise and validate them. Returns null if cancelled/unavailable.
+  Future<PickedContact?> pickContact() async {
+    final m = await _call<Map>('pickContact');
+    if (m == null || m['status'] != 'ok') return null;
+    final name = (m['name'] as String? ?? '').trim();
+    final phone = (m['phone'] as String? ?? '').trim();
+    if (phone.isEmpty) return null;
+    return PickedContact(name: name, phone: phone);
+  }
+
   Stream<ActivityReading> activityStream() => _activity.receiveBroadcastStream().map((e) {
         final m = (e as Map).cast<String, Object?>();
         final type = switch (m['type']) {
@@ -186,4 +198,10 @@ class AlarmReport {
 
 extension on String {
   String? get ifEmptyNull => isEmpty ? null : this;
+}
+
+class PickedContact {
+  const PickedContact({required this.name, required this.phone});
+  final String name;
+  final String phone;
 }

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safedrive_ai/features/driver_monitoring/domain/attention_tracker.dart';
 import 'package:safedrive_ai/features/drowsiness/domain/drowsiness_engine.dart';
+import 'package:safedrive_ai/features/drowsiness/domain/motion_context.dart';
 
 import 'test_helpers.dart';
 
@@ -11,6 +12,7 @@ AttentionSnapshot snap(double sec,
         int nods = 0,
         int headDown = 0,
         int away = 0,
+        int longWin = 0,
         TrackingStatus tracking = TrackingStatus.ok}) =>
     AttentionSnapshot(
       time: t0.add(Duration(milliseconds: (sec * 1000).round())),
@@ -21,6 +23,7 @@ AttentionSnapshot snap(double sec,
       nodsInWindow: nods,
       headDownMs: headDown,
       awayMs: away,
+      longClosuresInWindow: longWin,
     );
 
 void main() {
@@ -56,14 +59,38 @@ void main() {
     expect(e.update(snap(3.5, perclos: 0.18)).newAlert, isFalse);
   });
 
-  test('long closure triggers early then critical', () {
+  test('a single ongoing 1-2 s closure raises no warning by itself', () {
     final e = DrowsinessEngine();
-    final a = e.update(snap(0, closure: 1100));
-    expect(a.activeAlert, DrowsinessLevel.early);
-    final b = e.update(snap(1, closure: 2100));
+    expect(e.update(snap(0, closure: 1100)).activeAlert, DrowsinessLevel.normal);
+    expect(e.update(snap(0.8, closure: 1900)).activeAlert, DrowsinessLevel.normal);
+  });
+
+  test('closure >= 2 s while moving (or motion unknown) is critical', () {
+    for (final m in [MotionContext.moving, MotionContext.unknown]) {
+      final e = DrowsinessEngine();
+      final b = e.update(snap(0, closure: 2100), motion: m);
+      expect(b.activeAlert, DrowsinessLevel.critical, reason: m.name);
+      expect(b.reasons, contains(DrowsinessReason.prolongedClosure));
+    }
+  });
+
+  test('closure >= 2 s while confirmed stationary is not an immediate alarm', () {
+    final e = DrowsinessEngine();
+    final b = e.update(snap(0, closure: 3000), motion: MotionContext.stationary);
+    expect(b.activeAlert, DrowsinessLevel.normal);
+  });
+
+  test('repeated long closures raise the early (fatigue) warning, even when stationary', () {
+    final e = DrowsinessEngine();
+    final b = e.update(snap(0, longWin: 2), motion: MotionContext.stationary);
+    expect(b.activeAlert, DrowsinessLevel.early);
+    expect(b.reasons, contains(DrowsinessReason.repeatedClosures));
+  });
+
+  test('strong drowsiness evidence is critical even when stationary', () {
+    final e = DrowsinessEngine();
+    final b = e.update(snap(0, perclos: 0.35), motion: MotionContext.stationary);
     expect(b.activeAlert, DrowsinessLevel.critical);
-    expect(b.newAlert, isTrue);
-    expect(b.reasons, contains(DrowsinessReason.prolongedClosure));
   });
 
   test('critical escalates while unacknowledged and persists through tracking loss', () {
@@ -114,7 +141,7 @@ void main() {
 
   test('early alert auto-clears after sustained normal readings', () {
     final e = DrowsinessEngine();
-    e.update(snap(0, closure: 1200));
+    e.update(snap(0, longWin: 2));
     expect(e.state.activeAlert, DrowsinessLevel.early);
     e.update(snap(1));
     final s = e.update(snap(11.5));

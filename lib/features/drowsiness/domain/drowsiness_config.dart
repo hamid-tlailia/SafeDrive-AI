@@ -29,6 +29,8 @@ class DrowsinessConfig {
     this.earlyPersistenceMs = 3000,
     this.earlyCooldownSec = 180,
     this.criticalRepeatSec = 10,
+    this.longClosuresEarly = 2,
+    this.longClosureWindowMin = 5,
     this.minQuality = 0.4,
     this.trackingLostMs = 2000,
   });
@@ -68,6 +70,12 @@ class DrowsinessConfig {
 
   /// Unacknowledged critical alerts escalate every N seconds.
   final int criticalRepeatSec;
+
+  /// Completed eye closures >= [earlyClosureMs] within
+  /// [longClosureWindowMin] minutes needed for an early (fatigue) warning.
+  /// A single isolated closure is recorded but does not warn by itself.
+  final int longClosuresEarly;
+  final int longClosureWindowMin;
   final double minQuality;
   final int trackingLostMs;
 
@@ -83,6 +91,7 @@ class DrowsinessConfig {
           yawnsEarly: 4,
           nodsEarly: 3,
           nodsCritical: 4,
+          longClosuresEarly: 3,
         );
       case Sensitivity.normal:
         return const DrowsinessConfig();

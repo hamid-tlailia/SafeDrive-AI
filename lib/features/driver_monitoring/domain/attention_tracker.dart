@@ -26,6 +26,7 @@ class AttentionSnapshot {
     this.headState = HeadState.unknown,
     this.attentionScore,
     this.longClosures = 0,
+    this.longClosuresInWindow = 0,
     this.yawning = false,
     this.opennessSource = OpennessSource.none,
     this.earRatio,
@@ -55,6 +56,9 @@ class AttentionSnapshot {
   /// Heuristic 0..100 attention score. Null when not measurable.
   final int? attentionScore;
   final int longClosures;
+
+  /// Completed long closures (>= early closure time) in the recent window.
+  final int longClosuresInWindow;
   final bool yawning;
 
   /// Signal used for [openness] on this frame.
@@ -98,6 +102,7 @@ class AttentionTracker {
   final _blinks = Queue<DateTime>();
   final _yawns = Queue<DateTime>();
   final _nods = Queue<DateTime>();
+  final _longClosureTimes = Queue<DateTime>();
 
   DateTime? _start;
   DateTime? _lastValid;
@@ -119,6 +124,7 @@ class AttentionTracker {
     _blinks.clear();
     _yawns.clear();
     _nods.clear();
+    _longClosureTimes.clear();
     _start = _lastValid = _closureStart = _lastClosedAt = _yawnStart = _headDownStart = _awayStart = null;
     _basePitch = _baseYaw = _cachedBaseEar = null;
     _lastFacePresent = false;
@@ -128,6 +134,7 @@ class AttentionTracker {
   double? get baselineEar => _cachedBaseEar;
   double get minQuality => _cfg.minQuality;
   double get closedThreshold => _cfg.eyeClosedOpenness;
+  int get longClosuresEarly => _cfg.longClosuresEarly;
 
   AttentionSnapshot add(FaceSample s) {
     final t = s.time;
@@ -187,6 +194,7 @@ class AttentionTracker {
         _blinks.add(t);
       } else if (d >= _cfg.earlyClosureMs) {
         _longClosures++;
+        _longClosureTimes.add(t);
       }
       _closureStart = _lastClosedAt = null;
     } else if (openness == null && _closureStart != null &&
@@ -267,6 +275,7 @@ class AttentionTracker {
     _prune(_blinks, t, const Duration(seconds: 60));
     _prune(_yawns, t, Duration(minutes: _cfg.yawnWindowMin));
     _prune(_nods, t, Duration(minutes: _cfg.nodWindowMin));
+    _prune(_longClosureTimes, t, Duration(minutes: _cfg.longClosureWindowMin));
 
     final elapsed = t.difference(_start!).inMilliseconds / 1000.0;
     double? bpm;
@@ -307,6 +316,7 @@ class AttentionTracker {
       headState: head,
       attentionScore: score,
       longClosures: _longClosures,
+      longClosuresInWindow: _longClosureTimes.length,
       yawning: yawning,
       opennessSource: source,
       earRatio: earRatio,

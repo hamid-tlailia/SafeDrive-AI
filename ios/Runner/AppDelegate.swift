@@ -1,4 +1,5 @@
 import AVFoundation
+import ContactsUI
 import CoreMotion
 import Flutter
 import UIKit
@@ -26,7 +27,8 @@ import UIKit
 /// nor to keep the camera running in the background. Those methods report
 /// "unavailable" and the Dart layer falls back to user-confirmed flows
 /// (message composer / dialer). Untested on device: requires macOS + Xcode.
-final class SafeDriveNative: NSObject, FlutterPlugin, FlutterStreamHandler {
+final class SafeDriveNative: NSObject, FlutterPlugin, FlutterStreamHandler, CNContactPickerDelegate {
+  private var pendingPick: FlutterResult?
   private var player: AVAudioPlayer?
   private var vibrateTimer: Timer?
   private let motion = CMMotionActivityManager()
@@ -110,15 +112,43 @@ final class SafeDriveNative: NSObject, FlutterPlugin, FlutterStreamHandler {
     case "consumeLaunchAction":
       result(nil)
     case "shareText":
-      let text = String((args["text"] as? String ?? "").prefix(500))
+      let text = String((args["text"] as? String ?? "").prefix(100_000))
       let vc = UIActivityViewController(activityItems: [text], applicationActivities: nil)
       UIApplication.shared.connectedScenes
         .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
         .first?.present(vc, animated: true)
       result(nil)
+    case "pickContact":
+      // System picker: no Contacts permission; only the chosen number is returned.
+      guard pendingPick == nil,
+            let root = UIApplication.shared.connectedScenes
+              .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first
+      else {
+        result(["status": "unavailable"])
+        return
+      }
+      pendingPick = result
+      let picker = CNContactPickerViewController()
+      picker.delegate = self
+      picker.displayedPropertyKeys = [CNContactPhoneNumbersKey]
+      picker.predicateForSelectionOfProperty = NSPredicate(format: "key == 'phoneNumbers'")
+      root.present(picker, animated: true)
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  func contactPicker(_ picker: CNContactPickerViewController, didSelect contactProperty: CNContactProperty) {
+    let number = (contactProperty.value as? CNPhoneNumber)?.stringValue ?? ""
+    let c = contactProperty.contact
+    let name = [c.givenName, c.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+    pendingPick?(["status": "ok", "name": String(name.prefix(60)), "phone": String(number.prefix(32))])
+    pendingPick = nil
+  }
+
+  func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+    pendingPick?(["status": "cancelled"])
+    pendingPick = nil
   }
 
   func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
