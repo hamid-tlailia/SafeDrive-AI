@@ -26,8 +26,11 @@ class DeviceEmergencyGateway implements EmergencyGateway {
   @override
   Future<bool> canSendSmsAutomatically() async {
     if (!Platform.isAndroid) return false;
-    if (!await Permission.sms.isGranted) return false;
-    return (await _native.capabilities()).canSendSms;
+    // One source of truth: the same native SEND_SMS check that the actual
+    // send (and the diagnostic Test SMS) uses.
+    final ok = (await _native.capabilities()).canSendSms;
+    if (!ok) diagLog.add('sms: automatic sending not allowed (SEND_SMS missing or no telephony)');
+    return ok;
   }
 
   @override
@@ -47,6 +50,11 @@ class DeviceEmergencyGateway implements EmergencyGateway {
 
   @override
   Future<ActionStatus> composeSms(List<String> phones, String message) async {
+    if (Platform.isAndroid) {
+      final st = await _native.composeSms(phones, message);
+      diagLog.add('sms: opened messaging app for ${phones.length} contact(s) (${st.name})');
+      return st;
+    }
     final sep = Platform.isIOS ? ',' : ';';
     final uri = Uri(
       scheme: 'sms',

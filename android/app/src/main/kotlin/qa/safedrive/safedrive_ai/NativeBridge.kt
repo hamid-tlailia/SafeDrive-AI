@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.Telephony
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -79,6 +80,17 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
                     if (!hasTelephony()) { result.success("unavailable:no_telephony"); return }
                     if (!granted(Manifest.permission.SEND_SMS)) { result.success("unavailable:permission_denied"); return }
                     sms.send(phone, message) { status -> activity.runOnUiThread { result.success(status) } }
+                }
+
+                "composeSms" -> {
+                    // Invalid numbers are skipped, never passed to another app.
+                    val phones = call.argument<List<String>>("phones").orEmpty()
+                        .filter { isValidNumber(it) }.take(10)
+                    val message = call.argument<String>("message")
+                    if (phones.isEmpty() || message.isNullOrBlank() || message.length > 2000) {
+                        result.success("failed:invalid_args"); return
+                    }
+                    result.success(composeSms(phones, message))
                 }
 
                 "placeCall" -> {
@@ -170,6 +182,25 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
     } catch (e: Exception) {
         // If we cannot tell, treat short numbers as potential emergency numbers.
         phone.length <= 4
+    }
+
+    /**
+     * Last resort when automatic sending failed: opens the phone's default
+     * SMS app directly, pre-filled, so nobody has to pick between WhatsApp,
+     * Messages and other apps. Falls back to the system's own resolution
+     * only if the phone reports no default SMS app.
+     */
+    private fun composeSms(phones: List<String>, message: String): String {
+        val uri = Uri.parse("smsto:" + phones.joinToString(";"))
+        val base = Intent(Intent.ACTION_SENDTO, uri)
+            .putExtra("sms_body", message)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pkg = runCatching { Telephony.Sms.getDefaultSmsPackage(ctx) }.getOrNull()
+        if (pkg != null) {
+            val direct = Intent(base).setPackage(pkg)
+            if (runCatching { activity.startActivity(direct) }.isSuccess) return "needsUser"
+        }
+        return if (runCatching { activity.startActivity(base) }.isSuccess) "needsUser" else "failed:no_sms_app"
     }
 
     private fun placeCall(phone: String): String {
