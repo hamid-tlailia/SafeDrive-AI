@@ -1954,6 +1954,108 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'الرسائل غير مسموحة'**
   String get tileSosNoSms;
+
+  /// No description provided for @drivePromptTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'يبدو أنك تقود الآن'**
+  String get drivePromptTitle;
+
+  /// No description provided for @drivePromptText.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تريد تفعيل تتبع الانتباه؟'**
+  String get drivePromptText;
+
+  /// No description provided for @drivePromptYes.
+  ///
+  /// In ar, this message translates to:
+  /// **'نعم، فعّل التتبع'**
+  String get drivePromptYes;
+
+  /// No description provided for @drivePromptNo.
+  ///
+  /// In ar, this message translates to:
+  /// **'ليس الآن'**
+  String get drivePromptNo;
+
+  /// No description provided for @askOnDrivingTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسألني عند اكتشاف القيادة'**
+  String get askOnDrivingTitle;
+
+  /// No description provided for @askOnDrivingHint.
+  ///
+  /// In ar, this message translates to:
+  /// **'رسالة على الشاشة تسأل هل تريد تفعيل تتبع الانتباه'**
+  String get askOnDrivingHint;
+
+  /// No description provided for @permIntroTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأذونات'**
+  String get permIntroTitle;
+
+  /// No description provided for @permIntroText.
+  ///
+  /// In ar, this message translates to:
+  /// **'يحتاج SafeDrive هذه الأذونات ليعمل كاملًا. فعّل ما تريد الآن، ويمكنك تغييرها لاحقًا من الإعدادات > الخصوصية.'**
+  String get permIntroText;
+
+  /// No description provided for @permWhyCamera.
+  ///
+  /// In ar, this message translates to:
+  /// **'لمراقبة العينين وإنذارك عند النعاس. الصور لا تغادر الهاتف.'**
+  String get permWhyCamera;
+
+  /// No description provided for @permWhyLocation.
+  ///
+  /// In ar, this message translates to:
+  /// **'لاكتشاف القيادة وإرسال موقعك في رسالة الطوارئ.'**
+  String get permWhyLocation;
+
+  /// No description provided for @permWhyActivity.
+  ///
+  /// In ar, this message translates to:
+  /// **'لمعرفة أنك في سيارة دون تشغيل الكاميرا.'**
+  String get permWhyActivity;
+
+  /// No description provided for @permWhyNotifications.
+  ///
+  /// In ar, this message translates to:
+  /// **'للإنذارات ولسؤالك عند اكتشاف القيادة.'**
+  String get permWhyNotifications;
+
+  /// No description provided for @permWhySms.
+  ///
+  /// In ar, this message translates to:
+  /// **'لإرسال رسالة الطوارئ تلقائيًا إلى جهات اتصالك.'**
+  String get permWhySms;
+
+  /// No description provided for @permWhyPhone.
+  ///
+  /// In ar, this message translates to:
+  /// **'للاتصال بخدمات الطوارئ عند الحاجة.'**
+  String get permWhyPhone;
+
+  /// No description provided for @permEnable.
+  ///
+  /// In ar, this message translates to:
+  /// **'تفعيل'**
+  String get permEnable;
+
+  /// No description provided for @permContinue.
+  ///
+  /// In ar, this message translates to:
+  /// **'متابعة'**
+  String get permContinue;
+
+  /// No description provided for @permAllGranted.
+  ///
+  /// In ar, this message translates to:
+  /// **'كل الأذونات مفعّلة'**
+  String get permAllGranted;
 }
 
 class _AppLocalizationsDelegate

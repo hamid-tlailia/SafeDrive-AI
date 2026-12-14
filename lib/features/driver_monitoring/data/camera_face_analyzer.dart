@@ -110,7 +110,30 @@ class CameraFaceAnalyzer extends ChangeNotifier {
   final stats = CameraStats();
 
   /// Throttle: analyse at most ~12 frames per second to save battery/heat.
-  static const _minFrameGap = Duration(milliseconds: 80);
+  /// Gap between analysed frames. ~12 fps normally; fewer when Android
+  /// reports the phone is warm (face detection is the main heat source).
+  /// Eye-closure needs ~1.5 s of evidence, so 5 fps still gives 7+ frames.
+  static Duration frameGapFor(int? thermal) {
+    if (thermal == null) return const Duration(milliseconds: 80);
+    if (thermal >= 3) return const Duration(milliseconds: 200);
+    if (thermal >= 2) return const Duration(milliseconds: 125);
+    return const Duration(milliseconds: 80);
+  }
+
+  int? _thermal;
+  Duration _minFrameGap = frameGapFor(null);
+
+  /// Android thermal status 0..6 (null when unknown).
+  int? get thermalStatus => _thermal;
+  set thermalStatus(int? t) {
+    if (t == _thermal) return;
+    _thermal = t;
+    final gap = frameGapFor(t);
+    if (gap != _minFrameGap) {
+      _minFrameGap = gap;
+      _log.add('camera: thermal $t, analysing every ${gap.inMilliseconds} ms');
+    }
+  }
 
   /// ~3 s of consecutive failures at 12 fps before the camera is declared
   /// broken (a single bad frame is not).

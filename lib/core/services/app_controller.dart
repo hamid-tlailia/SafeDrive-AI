@@ -24,6 +24,10 @@ class AppController extends ChangeNotifier {
   DriverProfile? profile;
   bool profileLoaded = false;
   bool get needsOnboarding => profileLoaded && profile == null;
+
+  /// First launch, after the profile: show the permissions list once.
+  /// Like onboarding, only when storage was actually read.
+  bool get needsPermissionsIntro => profileLoaded && profile != null && !settings.permissionsIntroSeen;
   SessionController? session;
   EmergencyWorkflow? emergency;
 

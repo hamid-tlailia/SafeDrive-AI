@@ -118,3 +118,11 @@ environment. Use `docs/TESTING.md §2` before relying on any feature.
 - An optional app lock (biometric) for trip history.
 - Release-key signing with APK signature verification (`apksigner verify`) before sharing.
 - Run `flutter build apk --split-per-abi` to ship a smaller APK. This also reduces the attack surface from unused native libraries.
+
+## 1.4.0 (2026-12-14)
+
+- **Ask on driving.** Native `ActivityRecognitionReceiver` posts "Turn on attention tracking?" with **Yes** (the existing one-time launch token, which starts a manual session and monitoring) and **Not now** (60 min snooze) only when: IN_VEHICLE ≥ 75 %, auto-detection on, the driver's "ask" setting on, no session, app not on screen, 20 min cooldown. In the app, a non-blocking card appears for an automatic trip start when tracking is off; it is never shown over an alert or the emergency screens. Readings now reach Dart even when the prompt is suppressed.
+- **Heat.** Thermal-adaptive face analysis (80/125/200 ms gaps), slower motion sensors outside a trip, no endless Pulse animation on the dashboard ring or monitoring icon.
+- **Real car picture** in the dashboard ring (`assets/images/car_side.png`, AI-generated, licence notes in `assets/images/LICENSE-car_side.md`).
+- **Permissions screen** once after the profile on first launch (also shown once to people updating from 1.3.x).
+- Not verified on a phone: notification buttons, heat reduction in practice, the picture on a real screen.

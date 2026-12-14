@@ -22,6 +22,9 @@ flutter test --tags screenshots --dart-define=LOCALE=en
 | Alert flow (widget) | `test/widget/alert_flow_test.dart` | 4 | crash "I'm OK" sends nothing; "Request help" dispatches and reports location unavailable truthfully; early warning acknowledgement; face samples into the real session lead to native `startAlarm(critical)`, an audible report and the critical overlay on screen |
 | Eye-closure scenarios | `test/unit/eye_closure_scenarios_test.dart` | 16 | tracker + engine at 12 fps: open, blinking, rapid blinks, closed 1/2/3 s, classifier-closed with lagging contour, closed from first frame, EAR fallback, one eye, face lost, poor quality, closure then face lost, looking down/sideways, yawns |
 | Frame conversion | `test/unit/image_convert_test.dart` | 3 | YUV_420_888 to NV21 with strides, truncated planes rejected, rotation candidates |
+| Drive prompt (widget) | `test/widget/drive_prompt_test.dart` | 5 | auto-detected trip asks; Not now never starts the camera; Yes starts tracking; no question for manual trips or when turned off; cleared at trip end; setting pushed to native only on change |
+| Permissions intro (widget) | `test/widget/permissions_intro_test.dart` | 3 | granted vs missing rows, Enable requests only that permission, permanently denied opens system settings, nothing requested automatically, Continue remembered |
+| Heat | `test/unit/heat_test.dart` | 3 | frame gap per thermal status, motion rate switch |
 | Screens (render) | `test/screenshots/screens_test.dart` | 10 | all 8 reference screens + trip history render without overflow in ar/en |
 
 Render screens at Galaxy S25 Ultra size with a large system font:

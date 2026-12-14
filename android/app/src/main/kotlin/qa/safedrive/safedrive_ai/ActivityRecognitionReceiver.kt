@@ -19,13 +19,26 @@ import io.flutter.plugin.common.EventChannel
 /**
  * Receives Google Play Services activity-recognition updates.
  * - App running: forwards readings to Dart (driving detector fuses them).
- * - App not running: if "in vehicle" is confident, posts a notification so
- *   the driver can open the app and start monitoring (Android does not allow
- *   starting the camera from the background).
+ * - App not on screen (closed or in the background): if "in vehicle" is
+ *   confident and the driver allowed it, posts a heads-up prompt asking
+ *   whether to turn on attention tracking, with "Turn on" / "Not now"
+ *   buttons. "Turn on" opens the app, which starts monitoring (Android does
+ *   not allow starting the camera from the background).
  */
 class ActivityRecognitionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        // "Not now" on the prompt: our own explicit broadcast (the receiver
+        // is not exported), carries no data.
+        if (intent.action == ACTION_NOT_NOW) {
+            val p = prefs(context)
+            p.edit()
+                .remove(KEY_LAUNCH_TOKEN)
+                .putLong(KEY_SNOOZE_UNTIL, System.currentTimeMillis() + SNOOZE_MS)
+                .apply()
+            context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+            return
+        }
         if (!ActivityRecognitionResult.hasResult(intent)) return
         val res = ActivityRecognitionResult.extractResult(intent) ?: return
         val a = res.mostProbableActivity
@@ -40,14 +53,18 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
         if (s != null) {
             val event = mapOf("type" to type, "confidence" to a.confidence, "time" to res.time)
             Handler(Looper.getMainLooper()).post { runCatching { s.success(event) } }
-            return
         }
+        // While the app is on screen, the app itself asks (on-screen card).
+        // Otherwise (closed, or alive in the background) ask here.
+        if (appVisible) return
         val p = prefs(context)
         if (type == "vehicle" && a.confidence >= 75 && p.getBoolean(KEY_ENABLED, false) &&
-            !p.getBoolean(KEY_SESSION, false)
+            p.getBoolean(KEY_ASK, true) && !p.getBoolean(KEY_SESSION, false)
         ) {
             val now = System.currentTimeMillis()
-            if (now - p.getLong(KEY_LAST_NOTIFY, 0) > 20 * 60_000L) {
+            if (now - p.getLong(KEY_LAST_NOTIFY, 0) > 20 * 60_000L &&
+                now >= p.getLong(KEY_SNOOZE_UNTIL, 0)
+            ) {
                 p.edit().putLong(KEY_LAST_NOTIFY, now).apply()
                 notifyDriving(context)
             }
@@ -58,11 +75,31 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
         @Volatile
         var sink: EventChannel.EventSink? = null
 
+        /** True while MainActivity is resumed (set by MainActivity). */
+        @Volatile
+        var appVisible: Boolean = false
+
         private const val PREFS = "safedrive_native"
         private const val KEY_ENABLED = "ar_enabled"
         private const val KEY_SESSION = "session_active"
         private const val KEY_LAST_NOTIFY = "last_notify"
         private const val KEY_LAUNCH_TOKEN = "launch_token"
+        private const val KEY_ASK = "ask_on_driving"
+        private const val KEY_SNOOZE_UNTIL = "snooze_until"
+        private const val SNOOZE_MS = 60 * 60_000L
+        private const val NOTIFICATION_ID = 2001
+        private const val ACTION_NOT_NOW = "qa.safedrive.DRIVE_PROMPT_NOT_NOW"
+
+        /** Removes the driving prompt (the driver answered it in the app). */
+        fun cancelPrompt(c: Context) {
+            c.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        }
+
+        /** Driver's choice: ask to turn on tracking when driving is detected. */
+        fun setAskOnDriving(c: Context, ask: Boolean) {
+            prefs(c).edit().putBoolean(KEY_ASK, ask).apply()
+            if (!ask) c.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        }
 
         /** Consumes the one-time launch token; true if [token] matches. */
         fun consumeLaunchToken(c: Context, token: String?): Boolean {
@@ -135,16 +172,27 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
                     .putExtra(MainActivity.EXTRA_TOKEN, token),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
+            val notNow = PendingIntent.getBroadcast(
+                c, 8,
+                Intent(c, ActivityRecognitionReceiver::class.java).setAction(ACTION_NOT_NOW),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
             val ar = c.resources.configuration.locales[0].language == "ar"
             val n = NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(if (ar) "يبدو أنك بدأت القيادة" else "Looks like you started driving")
-                .setContentText(if (ar) "اضغط لبدء مراقبة الانتباه" else "Tap to start attention monitoring")
+                .setContentText(
+                    if (ar) "هل تريد تفعيل تتبع الانتباه؟" else "Turn on attention tracking?"
+                )
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setAutoCancel(true)
+                .setTimeoutAfter(10 * 60_000L)
                 .setContentIntent(open)
+                .addAction(0, if (ar) "نعم، فعّل التتبع" else "Yes, turn on", open)
+                .addAction(0, if (ar) "ليس الآن" else "Not now", notNow)
                 .build()
-            nm.notify(2001, n)
+            nm.notify(NOTIFICATION_ID, n)
         }
     }
 }

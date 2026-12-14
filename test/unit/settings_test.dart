@@ -45,4 +45,20 @@ void main() {
     expect(hi.earlyClosureMs, lessThan(lo.earlyClosureMs));
     expect(hi.perclosEarly, lessThan(lo.perclosEarly));
   });
+
+  test('1.4.0: ask-on-driving and permissions-intro round-trip, defaults and bad values', () {
+    const d = AppSettings();
+    expect(d.askOnDriving, isTrue);
+    expect(d.permissionsIntroSeen, isFalse);
+    final r = AppSettings.fromMap(const AppSettings(askOnDriving: false, permissionsIntroSeen: true).toMap());
+    expect(r.askOnDriving, isFalse);
+    expect(r.permissionsIntroSeen, isTrue);
+    final bad = AppSettings.fromMap({'askOnDriving': 'no', 'permissionsIntroSeen': 1});
+    expect(bad.askOnDriving, isTrue);
+    expect(bad.permissionsIntroSeen, isFalse);
+    // Settings saved by 1.3.x have neither key.
+    final old = AppSettings.fromMap({'locale': 'ar'});
+    expect(old.askOnDriving, isTrue);
+    expect(old.permissionsIntroSeen, isFalse);
+  });
 }

@@ -1004,4 +1004,62 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tileSosNoSms => 'SMS not allowed';
+
+  @override
+  String get drivePromptTitle => 'Looks like you\'re driving';
+
+  @override
+  String get drivePromptText => 'Turn on attention tracking?';
+
+  @override
+  String get drivePromptYes => 'Yes, turn on';
+
+  @override
+  String get drivePromptNo => 'Not now';
+
+  @override
+  String get askOnDrivingTitle => 'Ask me when driving is detected';
+
+  @override
+  String get askOnDrivingHint =>
+      'An on-screen message asks whether to turn on attention tracking';
+
+  @override
+  String get permIntroTitle => 'Permissions';
+
+  @override
+  String get permIntroText =>
+      'SafeDrive needs these permissions to work fully. Turn on what you want now; you can change them later in Settings > Privacy.';
+
+  @override
+  String get permWhyCamera =>
+      'Watches your eyes to warn you when drowsy. Images never leave the phone.';
+
+  @override
+  String get permWhyLocation =>
+      'Detects driving and sends your location in an emergency SMS.';
+
+  @override
+  String get permWhyActivity =>
+      'Knows you\'re in a vehicle without turning on the camera.';
+
+  @override
+  String get permWhyNotifications =>
+      'For alerts and to ask you when driving is detected.';
+
+  @override
+  String get permWhySms =>
+      'Sends the emergency SMS to your contacts automatically.';
+
+  @override
+  String get permWhyPhone => 'Calls emergency services when needed.';
+
+  @override
+  String get permEnable => 'Enable';
+
+  @override
+  String get permContinue => 'Continue';
+
+  @override
+  String get permAllGranted => 'All permissions are on';
 }

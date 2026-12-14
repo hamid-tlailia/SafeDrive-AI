@@ -27,6 +27,8 @@ class AppSettings {
     this.storeRoute = true,
     this.loadMapTiles = true,
     this.retentionDays = 90,
+    this.askOnDriving = true,
+    this.permissionsIntroSeen = false,
   });
 
   final String locale;
@@ -53,6 +55,14 @@ class AppSettings {
   final bool loadMapTiles;
   final int retentionDays;
 
+  /// When driving is detected and attention monitoring is not running, ask
+  /// the driver whether to turn it on (on-screen card when the app is open,
+  /// a notification with Yes / Not now buttons otherwise). Off = never ask.
+  final bool askOnDriving;
+
+  /// The first-launch permissions list has been shown and closed.
+  final bool permissionsIntroSeen;
+
   DrowsinessConfig get drowsinessConfig => DrowsinessConfig.forSensitivity(sensitivity);
 
   AppSettings copyWith({
@@ -77,6 +87,8 @@ class AppSettings {
     bool? storeRoute,
     bool? loadMapTiles,
     int? retentionDays,
+    bool? askOnDriving,
+    bool? permissionsIntroSeen,
   }) =>
       AppSettings(
         locale: locale ?? this.locale,
@@ -100,6 +112,8 @@ class AppSettings {
         storeRoute: storeRoute ?? this.storeRoute,
         loadMapTiles: loadMapTiles ?? this.loadMapTiles,
         retentionDays: retentionDays ?? this.retentionDays,
+        askOnDriving: askOnDriving ?? this.askOnDriving,
+        permissionsIntroSeen: permissionsIntroSeen ?? this.permissionsIntroSeen,
       );
 
   Map<String, Object> toMap() => {
@@ -124,6 +138,8 @@ class AppSettings {
         'storeRoute': storeRoute,
         'loadMapTiles': loadMapTiles,
         'retentionDays': retentionDays,
+        'askOnDriving': askOnDriving,
+        'permissionsIntroSeen': permissionsIntroSeen,
       };
 
   /// Defensive parsing: invalid/out-of-range values fall back to defaults.
@@ -170,6 +186,8 @@ class AppSettings {
       storeRoute: pick('storeRoute', d.storeRoute),
       loadMapTiles: pick('loadMapTiles', d.loadMapTiles),
       retentionDays: range('retentionDays', d.retentionDays, 7, 3650),
+      askOnDriving: pick('askOnDriving', d.askOnDriving),
+      permissionsIntroSeen: pick('permissionsIntroSeen', d.permissionsIntroSeen),
     );
   }
 }

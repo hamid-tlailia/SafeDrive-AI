@@ -137,6 +137,11 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
                     result.success(ActivityRecognitionReceiver.setEnabled(ctx, enabled))
                 }
 
+                "setAskOnDriving" -> {
+                    ActivityRecognitionReceiver.setAskOnDriving(ctx, call.argument<Boolean>("ask") ?: false)
+                    result.success(null)
+                }
+
                 "setSessionActive" -> {
                     ActivityRecognitionReceiver.setSessionActive(ctx, call.argument<Boolean>("active") ?: false)
                     result.success(null)

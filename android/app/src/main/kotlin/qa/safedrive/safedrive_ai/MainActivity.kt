@@ -25,10 +25,23 @@ class MainActivity : FlutterActivity() {
             val token = intent.getStringExtra(EXTRA_TOKEN)
             if (ActivityRecognitionReceiver.consumeLaunchToken(this, token)) {
                 NativeBridge.pendingLaunchAction = ACTION_START_MONITORING
+                // "Yes" is an action button: Android does not auto-cancel
+                // the notification for it.
+                ActivityRecognitionReceiver.cancelPrompt(this)
             }
             intent.removeExtra(EXTRA_ACTION)
             intent.removeExtra(EXTRA_TOKEN)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ActivityRecognitionReceiver.appVisible = true
+    }
+
+    override fun onPause() {
+        ActivityRecognitionReceiver.appVisible = false
+        super.onPause()
     }
 
     @Deprecated("FlutterActivity still routes results through this callback")
