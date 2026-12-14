@@ -997,4 +997,59 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get tileSosNoSms => 'الرسائل غير مسموحة';
+
+  @override
+  String get drivePromptTitle => 'يبدو أنك تقود الآن';
+
+  @override
+  String get drivePromptText => 'هل تريد تفعيل تتبع الانتباه؟';
+
+  @override
+  String get drivePromptYes => 'نعم، فعّل التتبع';
+
+  @override
+  String get drivePromptNo => 'ليس الآن';
+
+  @override
+  String get askOnDrivingTitle => 'اسألني عند اكتشاف القيادة';
+
+  @override
+  String get askOnDrivingHint =>
+      'رسالة على الشاشة تسأل هل تريد تفعيل تتبع الانتباه';
+
+  @override
+  String get permIntroTitle => 'الأذونات';
+
+  @override
+  String get permIntroText =>
+      'يحتاج SafeDrive هذه الأذونات ليعمل كاملًا. فعّل ما تريد الآن، ويمكنك تغييرها لاحقًا من الإعدادات > الخصوصية.';
+
+  @override
+  String get permWhyCamera =>
+      'لمراقبة العينين وإنذارك عند النعاس. الصور لا تغادر الهاتف.';
+
+  @override
+  String get permWhyLocation =>
+      'لاكتشاف القيادة وإرسال موقعك في رسالة الطوارئ.';
+
+  @override
+  String get permWhyActivity => 'لمعرفة أنك في سيارة دون تشغيل الكاميرا.';
+
+  @override
+  String get permWhyNotifications => 'للإنذارات ولسؤالك عند اكتشاف القيادة.';
+
+  @override
+  String get permWhySms => 'لإرسال رسالة الطوارئ تلقائيًا إلى جهات اتصالك.';
+
+  @override
+  String get permWhyPhone => 'للاتصال بخدمات الطوارئ عند الحاجة.';
+
+  @override
+  String get permEnable => 'تفعيل';
+
+  @override
+  String get permContinue => 'متابعة';
+
+  @override
+  String get permAllGranted => 'كل الأذونات مفعّلة';
 }

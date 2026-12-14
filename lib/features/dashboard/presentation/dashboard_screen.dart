@@ -192,10 +192,11 @@ class DashboardScreen extends StatelessWidget {
                                     child: Semantics(
                                       button: true,
                                       label: '$title. $subtitle',
-                                      child: Pulse(
-                                        enabled: active && alert == DrowsinessLevel.normal,
-                                        min: 0.97,
-                                        period: 2200,
+                                      // No endless pulse on the blurred ring: redrawing
+                                      // it 60 times a second for a whole trip heated
+                                      // the phone. RepaintBoundary keeps the static ring
+                                      // from repainting with the rest of the screen.
+                                      child: RepaintBoundary(
                                         child: NeonRing(
                                           size: 196,
                                           color: ring,

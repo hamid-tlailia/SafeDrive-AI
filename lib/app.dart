@@ -9,12 +9,14 @@ import 'core/theme/app_theme.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/diagnostics/diagnostics_screen.dart';
 import 'features/driver_monitoring/presentation/monitoring_screen.dart';
+import 'features/driving_detection/presentation/drive_prompt_card.dart';
 import 'features/drowsiness/domain/drowsiness_engine.dart';
 import 'features/drowsiness/presentation/alert_screens.dart';
 import 'features/emergency/domain/emergency_models.dart';
 import 'features/emergency/domain/emergency_workflow.dart';
 import 'features/emergency/presentation/emergency_screens.dart';
 import 'features/profile/presentation/profile_screens.dart';
+import 'features/settings/presentation/permissions_screen.dart';
 import 'features/settings/presentation/settings_pages.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/trips/presentation/trip_screens.dart';
@@ -151,8 +153,11 @@ class AlertHost extends StatelessWidget {
           key = 'early';
         }
         uiAlertTrace.report(key);
+        // "Turn on tracking?" only when nothing safety-critical is showing.
+        final showPrompt = overlay == null && sc.session.drivePromptPending && !sc.session.isMonitoring;
         return Stack(children: [
           child,
+          if (showPrompt) const DrivePromptCard(),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 250),
             child: overlay == null
@@ -184,7 +189,12 @@ class _HomeShellState extends State<HomeShell> {
     final app = context.scope.app;
     return ListenableBuilder(
       listenable: app,
-      builder: (context, _) => app.needsOnboarding ? const OnboardingScreen() : _shell(context),
+      builder: (context, _) {
+        if (app.needsOnboarding) return const OnboardingScreen();
+        // First launch: the list of permissions, once.
+        if (app.needsPermissionsIntro) return const PermissionsIntroScreen();
+        return _shell(context);
+      },
     );
   }
 

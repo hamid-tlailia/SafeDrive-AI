@@ -355,10 +355,32 @@ void main() {
     final env = await _setup(tester);
     env.app
       ..profileLoaded = true
-      ..profile = const DriverProfile(name: 'حامد', birthYear: 1990, bloodType: 'O+', vehicle: 'تويوتا كامري', shareInSos: true);
+      ..profile = const DriverProfile(name: 'حامد', birthYear: 1990, bloodType: 'O+', vehicle: 'تويوتا كامري', shareInSos: true)
+      ..settings = env.app.settings.copyWith(permissionsIntroSeen: true);
     await tester.pumpWidget(env.build());
     await tester.tap(find.byIcon(Icons.person_rounded).last);
     await _shot(tester, '10_profile');
+    await _finish(tester);
+  });
+
+  testWidgets('12 permissions (first launch, after profile)', (tester) async {
+    final env = await _setup(tester);
+    env.app
+      ..profileLoaded = true
+      ..profile = const DriverProfile(name: 'حامد');
+    await tester.pumpWidget(env.build());
+    await tester.pump();
+    await _shot(tester, '12_permissions');
+    await _finish(tester);
+  });
+
+  testWidgets('1d dashboard asks to turn on tracking', (tester) async {
+    final env = await _setup(tester);
+    env.driving();
+    env.session.camera.state = CameraState.off;
+    env.session.drivePromptPending = true;
+    await tester.pumpWidget(env.build());
+    await _shot(tester, '1d_drive_prompt');
     await _finish(tester);
   });
 

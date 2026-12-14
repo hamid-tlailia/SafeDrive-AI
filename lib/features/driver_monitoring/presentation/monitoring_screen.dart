@@ -46,13 +46,12 @@ class MonitoringScreen extends StatelessWidget {
                             icon: Icon(Icons.bug_report_rounded, color: AppColors.orange),
                             onPressed: () => Navigator.of(context).pushNamed(Routes.diagnostics),
                           )
-                        : Pulse(
-                            enabled: tracking,
-                            child: Icon(
-                              Icons.monitor_heart_rounded,
-                              color: tracking ? AppColors.cyan : AppColors.textFaint,
-                              size: 28,
-                            ),
+                        // Static icon: an endless animation next to the camera
+                        // preview kept the GPU busy for the whole trip.
+                        : Icon(
+                            Icons.monitor_heart_rounded,
+                            color: tracking ? AppColors.cyan : AppColors.textFaint,
+                            size: 28,
                           ),
                   ),
                   const SizedBox(height: 6),

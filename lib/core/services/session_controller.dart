@@ -148,6 +148,28 @@ class SessionController extends ChangeNotifier {
   static const sensorIdleOff = Duration(minutes: 5);
 
   bool get isSessionActive => drivingStatus.isDriving;
+
+  /// Driving was detected automatically while attention monitoring is off
+  /// and the driver allowed the question: the app shows "Turn on tracking?"
+  /// on screen. Cleared when answered, when monitoring starts or the session
+  /// ends.
+  bool drivePromptPending = false;
+
+  /// Driver answered "Yes" to the on-screen question.
+  Future<void> acceptDrivePrompt() async {
+    drivePromptPending = false;
+    diagLog.add('drive prompt: yes');
+    if (!isSessionActive) await startManualSession();
+    if (!isMonitoring) await startMonitoring();
+    notifyListeners();
+  }
+
+  /// Driver answered "Not now": not asked again during this trip.
+  void dismissDrivePrompt() {
+    drivePromptPending = false;
+    diagLog.add('drive prompt: not now');
+    notifyListeners();
+  }
   bool get sensorsOn => _sensorsOn;
 
   /// Human-readable alert authorization decision (diagnostics).
@@ -175,8 +197,15 @@ class SessionController extends ChangeNotifier {
     if (s.autoDetectDriving) await enableAutoDetection(true);
   }
 
+  bool? _askPushed;
+
   void applySettings(AppSettings s) {
     _settings = s;
+    if (_askPushed != s.askOnDriving) {
+      _askPushed = s.askOnDriving;
+      unawaited(native.setAskOnDriving(s.askOnDriving));
+    }
+    if (!s.askOnDriving) drivePromptPending = false;
     tracker.config = s.drowsinessConfig;
     drowsiness.config = s.drowsinessConfig;
     notifyListeners();
@@ -188,6 +217,9 @@ class SessionController extends ChangeNotifier {
 
   Future<void> _refreshDevice() async {
     device = await native.deviceStatus();
+    // Hot phone: analyse fewer camera frames (heat comes mostly from the
+    // camera + face detection). Alerts keep working at the lower rate.
+    camera.thermalStatus = device.thermal;
     final caps = await native.capabilities();
     smsReady = caps.canSendSms;
     notifyListeners();
@@ -231,7 +263,7 @@ class SessionController extends ChangeNotifier {
       diagLog.add('gps start failed: $e');
     }
     try {
-      motion.start();
+      motion.start(fast: isSessionActive);
     } catch (e) {
       diagLog.add('motion sensors failed: $e');
     }
@@ -269,6 +301,7 @@ class SessionController extends ChangeNotifier {
   /// auto-start setting while the app is in the foreground).
   Future<void> startMonitoring() async {
     monitoringRequested = true;
+    drivePromptPending = false;
     tracker.reset();
     drowsiness.reset();
     liveChart.clear();
@@ -324,6 +357,7 @@ class SessionController extends ChangeNotifier {
   Future<void> onAppResumed() async {
     final action = await native.consumeLaunchAction();
     if (action == 'start_monitoring') {
+      drivePromptPending = false;
       if (!isSessionActive) await startManualSession();
       if (!isMonitoring) await startMonitoring();
     }
@@ -483,10 +517,15 @@ class SessionController extends ChangeNotifier {
       await _startTrip(st.manual);
       await native.setSessionActive(true);
       await native.startForegroundService(camera: isMonitoring);
+      // Full sensor rate only inside a session (crash detection).
+      motion.setFastRate(true);
       if (_settings.autoStartMonitoring && !isMonitoring) {
         // Camera can only start while the app is visible; if it is not,
         // the native side shows the driving notification instead.
         await startMonitoring();
+      } else if (!st.manual && _settings.askOnDriving && !isMonitoring) {
+        drivePromptPending = true;
+        diagLog.add('drive prompt: asking to turn on tracking');
       }
     } else if (st.event == DrivingEvent.ended) {
       diagLog.add('session ended: long closures=${attention.longClosures} '
@@ -494,6 +533,8 @@ class SessionController extends ChangeNotifier {
           'blinks/min=${attention.blinksPerMinute?.toStringAsFixed(1) ?? '-'} '
           'perclos=${attention.perclos == null ? '-' : '${(attention.perclos! * 100).toStringAsFixed(0)}%'}');
       await _clearAlerts('session ended');
+      drivePromptPending = false;
+      motion.setFastRate(false);
       tracker.resetEvidence();
       await _endTrip();
       await stopMonitoring();

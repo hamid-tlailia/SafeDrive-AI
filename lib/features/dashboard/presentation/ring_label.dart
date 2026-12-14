@@ -76,7 +76,18 @@ class RingLabel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (showIcon) ...[
-                Icon(Icons.directions_car_rounded, size: 36, color: Colors.white.withValues(alpha: 0.95)),
+                // Real car picture (see assets/images/LICENSE-car_side.md).
+                // Falls back to the old icon if the image cannot load.
+                Image.asset(
+                  'assets/images/car_side.png',
+                  key: const ValueKey('ring-car'),
+                  height: 38,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) =>
+                      Icon(Icons.directions_car_rounded, size: 36, color: Colors.white.withValues(alpha: 0.95)),
+                ),
                 const SizedBox(height: 4),
               ],
               Text(

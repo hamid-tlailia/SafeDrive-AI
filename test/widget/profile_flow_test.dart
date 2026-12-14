@@ -14,6 +14,7 @@ import 'package:safedrive_ai/features/profile/data/profile_repository.dart';
 import 'package:safedrive_ai/features/profile/domain/driver_profile.dart';
 import 'package:safedrive_ai/features/profile/presentation/profile_screens.dart';
 import 'package:safedrive_ai/features/settings/data/settings_repository.dart';
+import 'package:safedrive_ai/features/settings/presentation/permissions_screen.dart';
 import 'package:safedrive_ai/features/trips/data/trip_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -93,10 +94,20 @@ void main() {
     expect(app.profile?.shareInSos, isFalse, reason: 'sharing is opt-in');
     expect(find.byType(OnboardingScreen), findsNothing);
     expect(find.byType(HomeShell), findsOneWidget);
+
+    // Then, once: the permissions list. Continue opens the app and is
+    // remembered.
+    expect(find.byType(PermissionsIntroScreen), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('perm-continue')));
+    await tester.pump();
+    await tester.pump();
+    expect(app.settings.permissionsIntroSeen, isTrue);
+    expect(find.byType(PermissionsIntroScreen), findsNothing);
   });
 
   testWidgets('profile tab shows saved info; deleting asks for confirmation', (tester) async {
     final (app, repo) = await _pump(tester);
+    app.settings = app.settings.copyWith(permissionsIntroSeen: true);
     await app.saveProfile(const DriverProfile(name: 'حامد', bloodType: 'O+'));
     await tester.pump();
     await tester.tap(find.byIcon(Icons.person_rounded).last);

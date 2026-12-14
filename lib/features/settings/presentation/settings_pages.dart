@@ -824,6 +824,12 @@ class GeneralSettingsScreen extends StatelessWidget {
               await app.update(s.copyWith(autoDetectDriving: v));
             },
           ),
+          SwitchRow(
+            title: l.askOnDrivingTitle,
+            subtitle: l.askOnDrivingHint,
+            value: s.askOnDriving,
+            onChanged: s.autoDetectDriving ? (v) => app.update(s.copyWith(askOnDriving: v)) : null,
+          ),
         ]);
       },
     );

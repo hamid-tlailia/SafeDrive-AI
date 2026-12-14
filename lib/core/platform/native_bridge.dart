@@ -141,6 +141,10 @@ class NativeBridge {
   Future<bool> setActivityRecognition(bool enabled) async =>
       (await _call<bool>('setActivityRecognition', {'enabled': enabled})) ?? false;
 
+  /// Driver's choice: when driving is detected while the app is not on
+  /// screen, show a notification asking whether to turn on tracking.
+  Future<void> setAskOnDriving(bool ask) => _call<void>('setAskOnDriving', {'ask': ask});
+
   Future<void> setSessionActive(bool active) => _call<void>('setSessionActive', {'active': active});
 
   /// Returns 'start_monitoring' if the app was opened from the driving
