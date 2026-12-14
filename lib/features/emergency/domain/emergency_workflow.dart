@@ -158,6 +158,10 @@ class EmergencyWorkflow extends ChangeNotifier {
   LocationFix? _location;
   List<ContactResult> _results = const [];
   bool _cancelRequested = false;
+  bool _finished = false;
+  // Bumped on every reset: a dispatch or SMS result from an earlier run
+  // (cancelled, then dismissed) must never act on a new one.
+  int _run = 0;
   String? _message;
   bool _noContacts = false;
   bool _callRequired = false;
@@ -209,14 +213,10 @@ class EmergencyWorkflow extends ChangeNotifier {
     if (!isActive) return;
     _timer?.cancel();
     _cancelRequested = true;
-    if (_phase == EmergencyPhase.countdown) {
-      _phase = EmergencyPhase.cancelled;
-      notifyListeners();
-      _finish(cancelled: true);
-    } else {
-      // Dispatch in progress: remaining steps will be skipped.
-      notifyListeners();
-    }
+    // Stop at once, also mid-dispatch: no call, no retry, no messaging app
+    // after this. Messages already handed to the radio cannot be recalled;
+    // their real result still updates the list when it comes.
+    _finish(cancelled: true);
   }
 
   /// Driver pressed "Request help": skip the remaining countdown.
@@ -234,6 +234,7 @@ class EmergencyWorkflow extends ChangeNotifier {
   }
 
   void _reset() {
+    _run++;
     _timer?.cancel();
     _phase = EmergencyPhase.idle;
     _trigger = null;
@@ -242,6 +243,7 @@ class EmergencyWorkflow extends ChangeNotifier {
     _results = const [];
     _smsFallbackOpened = false;
     _cancelRequested = false;
+    _finished = false;
     _message = null;
     _noContacts = false;
     _callRequired = false;
@@ -267,11 +269,23 @@ class EmergencyWorkflow extends ChangeNotifier {
   }
 
   Future<void> _dispatch() async {
-    if (_cancelRequested) return;
+    final run = _run;
+    // True when this run must stop here: replaced by a newer run, or cancelled.
+    bool stop() {
+      if (run != _run) return true;
+      if (_cancelRequested) {
+        _finish(cancelled: true);
+        return true;
+      }
+      return false;
+    }
+
+    if (stop()) return;
     _phase = EmergencyPhase.locating;
     notifyListeners();
 
     final contacts = [...await contactsLoader()]..sort((a, b) => a.priority.compareTo(b.priority));
+    if (stop()) return;
     _results = contacts.map((c) => ContactResult(contact: c)).toList();
     _callRequired = config.callPrimaryContact && _results.isNotEmpty;
     if (_callRequired) {
@@ -284,18 +298,20 @@ class EmergencyWorkflow extends ChangeNotifier {
     } catch (_) {
       _location = null;
     }
-    if (_cancelRequested) return _finish(cancelled: true);
+    if (stop()) return;
 
     _message = buildMessage(_location);
     _phase = EmergencyPhase.notifying;
     notifyListeners();
 
     final auto = contacts.isNotEmpty && await gateway.canSendSmsAutomatically();
+    if (stop()) return;
+    Future<void>? smsInFlight;
     if (contacts.isNotEmpty) {
       if (auto) {
-        // All contacts at once: one slow network does not delay the others
-        // or the call.
-        await _sendSmsTo([for (var i = 0; i < _results.length; i++) i]);
+        // All contacts at once, and the call does not wait for the radio's
+        // "sent" reports (up to 30 s per line).
+        smsInFlight = _sendSmsTo([for (var i = 0; i < _results.length; i++) i]);
       } else {
         // Automatic sending is impossible (permission not granted): the
         // messaging app is the only option left.
@@ -309,7 +325,7 @@ class EmergencyWorkflow extends ChangeNotifier {
         notifyListeners();
       }
     }
-    if (_cancelRequested) return _finish(cancelled: true);
+    if (stop()) return;
 
     if (config.callPrimaryContact && contacts.isNotEmpty) {
       _phase = EmergencyPhase.calling;
@@ -317,15 +333,18 @@ class EmergencyWorkflow extends ChangeNotifier {
       notifyListeners();
       ActionStatus st;
       try {
-        st = await gateway.canCallAutomatically()
-            ? await gateway.placeCall(contacts.first.phone)
-            : await gateway.openDialer(contacts.first.phone);
+        final autoCall = await gateway.canCallAutomatically();
+        if (stop()) return;
+        st = autoCall ? await gateway.placeCall(contacts.first.phone) : await gateway.openDialer(contacts.first.phone);
       } catch (_) {
         st = ActionStatus.failed;
       }
+      if (run != _run) return;
       _results = [..._results]..[0] = _results[0].copyWith(call: st);
       notifyListeners();
     }
+    if (smsInFlight != null) await smsInFlight;
+    if (stop()) return;
 
     if (auto) {
       // Automatic retries: the driver may be unable to act.
@@ -334,9 +353,9 @@ class EmergencyWorkflow extends ChangeNotifier {
           for (var i = 0; i < _results.length; i++)
             if (_results[i].sms == ActionStatus.failed) i,
         ];
-        if (failed.isEmpty || _cancelRequested) break;
+        if (failed.isEmpty || stop()) break;
         await Future<void>.delayed(config.smsRetryDelay);
-        if (_cancelRequested) break;
+        if (stop()) break;
         await _sendSmsTo(failed);
       }
       // Last resort, for a bystander or a conscious driver: open the
@@ -346,7 +365,7 @@ class EmergencyWorkflow extends ChangeNotifier {
         for (var i = 0; i < _results.length; i++)
           if (_results[i].sms == ActionStatus.failed || _results[i].sms == ActionStatus.unavailable) i,
       ];
-      if (notSent.isNotEmpty && !_cancelRequested) {
+      if (notSent.isNotEmpty && !stop()) {
         ActionStatus st;
         try {
           st = await gateway.composeSms([for (final i in notSent) _results[i].contact.phone], _message!);
@@ -357,7 +376,7 @@ class EmergencyWorkflow extends ChangeNotifier {
         notifyListeners();
       }
     }
-    if (_cancelRequested) return _finish(cancelled: true);
+    if (stop()) return;
     _outcome = computeOutcome(results: _results, cancelled: false, callRequired: _callRequired);
     _phase = EmergencyPhase.completed;
     notifyListeners();
@@ -366,6 +385,7 @@ class EmergencyWorkflow extends ChangeNotifier {
 
   /// Sends the SMS to the given contacts concurrently and records each result.
   Future<void> _sendSmsTo(List<int> idx) async {
+    final run = _run;
     _results = [
       for (var i = 0; i < _results.length; i++)
         idx.contains(i) ? _results[i].copyWith(sms: ActionStatus.inProgress) : _results[i],
@@ -380,6 +400,7 @@ class EmergencyWorkflow extends ChangeNotifier {
           } catch (_) {
             st = ActionStatus.failed;
           }
+          if (run != _run || _disposed) return;
           _results = [..._results]..[i] = _results[i].copyWith(sms: st);
           notifyListeners();
         }(),
@@ -387,12 +408,17 @@ class EmergencyWorkflow extends ChangeNotifier {
   }
 
   void _finish({required bool cancelled}) {
+    if (_finished) return;
+    _finished = true;
+    _timer?.cancel();
     if (cancelled) {
       // Actions not started yet are marked skipped (never left "pending").
+      // A message already with the radio keeps "in progress" until its real
+      // result arrives, since it may still be delivered.
       _results = [
         for (final r in _results)
           r.copyWith(
-            sms: r.sms == ActionStatus.pending || r.sms == ActionStatus.inProgress ? ActionStatus.skipped : r.sms,
+            sms: r.sms == ActionStatus.pending ? ActionStatus.skipped : r.sms,
             call: r.call == ActionStatus.pending || r.call == ActionStatus.inProgress ? ActionStatus.skipped : r.call,
           ),
       ];
@@ -412,8 +438,11 @@ class EmergencyWorkflow extends ChangeNotifier {
     ));
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     super.dispose();
   }
