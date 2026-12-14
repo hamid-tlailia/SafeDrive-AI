@@ -92,6 +92,11 @@ class NativeBridge {
     return statusOf(raw);
   }
 
+  /// Opens the default SMS app pre-filled (no app chooser). The user still
+  /// has to press Send, so success here is [ActionStatus.needsUser].
+  Future<ActionStatus> composeSms(List<String> phones, String message) async =>
+      _status(await _call<String>('composeSms', {'phones': phones, 'message': message}));
+
   Future<ActionStatus> placeCall(String phone) async => _status(await _call<String>('placeCall', {'phone': phone}));
 
   /// Starts the native alert. Returns what the OS actually did, or null if

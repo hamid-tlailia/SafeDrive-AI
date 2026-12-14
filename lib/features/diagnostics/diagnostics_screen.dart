@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../driver_monitoring/data/camera_face_analyzer.dart';
 import '../driver_monitoring/domain/attention_tracker.dart';
 import '../driving_detection/domain/driving_detector.dart';
+import '../emergency/domain/emergency_models.dart';
 import '../drowsiness/domain/drowsiness_engine.dart';
 
 /// Developer diagnostics (diagnostic builds only). Shows the real runtime
@@ -189,6 +190,9 @@ class DiagnosticsScreen extends StatelessWidget {
                 OutlinedButton(onPressed: s.debugStopAlarm, child: const Text('Stop sound')),
                 OutlinedButton(onPressed: diagLog.clear, child: const Text('Clear log')),
                 OutlinedButton(onPressed: () => _testSms(context), child: const Text('Test SMS…')),
+                OutlinedButton(
+                    onPressed: () => _testSms(context, emergencyText: true),
+                    child: const Text('Test emergency message…')),
               ]),
               const SizedBox(height: 12),
               _Section('7. Event log (latest first)', [
@@ -320,20 +324,32 @@ class _Section extends StatelessWidget {
 }
 
 
-/// Diagnostic build only: sends one short test SMS to a contact the user
-/// picks, and shows the exact native result (no number or text is logged).
+/// Time of the last diagnostic SMS, so repeated taps cannot flood a phone.
+DateTime? _lastTestSms;
+const _testSmsCooldown = Duration(seconds: 30);
+
+/// Diagnostic build only: sends one test SMS to a contact the user picks,
+/// and shows the exact native result (no number or text is logged).
+/// With [emergencyText] it sends the real emergency message (same template,
+/// language and map link as an emergency, at a sample location) so a long
+/// Arabic multi-part message is tested, not only a short one.
 /// Use your own second phone, not a friend who has not agreed.
-Future<void> _testSms(BuildContext context) async {
+Future<void> _testSms(BuildContext context, {bool emergencyText = false}) async {
   final sc = context.scope;
   final contacts = sc.app.contacts;
   if (contacts.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No emergency contacts.')));
     return;
   }
+  final last = _lastTestSms;
+  if (last != null && DateTime.now().difference(last) < _testSmsCooldown) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Wait 30 seconds between test messages.')));
+    return;
+  }
   final picked = await showDialog<int>(
     context: context,
     builder: (ctx) => SimpleDialog(
-      title: const Text('Send a test SMS to… (use your own second phone)'),
+      title: Text('Send a test ${emergencyText ? 'emergency message' : 'SMS'} to… (use your own second phone)'),
       children: [
         for (var i = 0; i < contacts.length; i++)
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx, i), child: Text(contacts[i].name)),
@@ -342,12 +358,17 @@ Future<void> _testSms(BuildContext context) async {
     ),
   );
   if (picked == null || !context.mounted) return;
+  _lastTestSms = DateTime.now();
   final native = sc.session.native;
-  diagLog.add('test sms: sending to contact #${picked + 1}');
-  final st = await native.sendSms(contacts[picked].phone, 'SafeDrive AI test message. Please ignore.');
-  diagLog.add('test sms: ${st.name} (${native.lastSmsResult})');
+  final text = emergencyText
+      ? '[TEST] ${sc.emergency.buildMessage(LocationFix(lat: 25.2854, lon: 51.5310, time: DateTime.now(), accuracyM: 10))}'
+      : 'SafeDrive AI test message. Please ignore.';
+  final tag = emergencyText ? 'test emergency sms' : 'test sms';
+  diagLog.add('$tag: sending ${text.length} chars to contact #${picked + 1}');
+  final st = await native.sendSms(contacts[picked].phone, text);
+  diagLog.add('$tag: ${st.name} (${native.lastSmsResult})');
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('Test SMS: ${st.name}\n${native.lastSmsResult}')),
+    SnackBar(content: Text('${emergencyText ? 'Test emergency message' : 'Test SMS'}: ${st.name}\n${native.lastSmsResult}')),
   );
 }

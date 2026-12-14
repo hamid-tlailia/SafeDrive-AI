@@ -60,11 +60,16 @@ class SmsSender(private val ctx: Context) {
      * Sends automatically, trying each line until one is accepted by the
      * radio. Reports the last failure (with every line tried) if none works.
      */
-    fun send(phone: String, message: String, done: (String) -> Unit) {
+    fun send(phone: String, message: String, reply: (String) -> Unit) {
+        // The platform channel accepts exactly one reply per call.
+        val replied = AtomicBoolean(false)
+        val done: (String) -> Unit = { r -> if (replied.compareAndSet(false, true)) reply(r) }
         val lines = candidates()
         val failures = ArrayList<String>()
         fun attempt(k: Int) {
-            sendOnce(phone, message, lines[k]) { r ->
+            val handled = AtomicBoolean(false)
+            val onResult: (String) -> Unit = handler@{ r ->
+                if (!handled.compareAndSet(false, true)) return@handler
                 if (r == "success") {
                     done(if (failures.isEmpty()) r else "success:after_" + failures.joinToString("|"))
                 } else {
@@ -77,6 +82,12 @@ class SmsSender(private val ctx: Context) {
                     }
                 }
             }
+            try {
+                sendOnce(phone, message, lines[k], onResult)
+            } catch (e: Exception) {
+                // Anything unexpected on one line must not stop the other lines.
+                onResult((if (e is SecurityException) "unavailable:" else "failed:") + "sub_${lines[k]}:${reason(e)}")
+            }
         }
         attempt(0)
     }
@@ -88,7 +99,13 @@ class SmsSender(private val ctx: Context) {
             done("unavailable:no_sms_manager_sub_$subId:${reason(e)}")
             return
         }
-        val parts = manager.divideMessage(message)
+        // divideMessage() can throw SecurityException on long texts (see
+        // SmsParts); fall back to our own split instead of failing the send.
+        val parts: ArrayList<String> = try {
+            manager.divideMessage(message)
+        } catch (e: Exception) {
+            SmsParts.split(message)
+        }
         val id = seq.incrementAndGet()
         val action = "${ctx.packageName}.SMS_SENT_$id"
         val remaining = AtomicInteger(parts.size)
@@ -128,9 +145,15 @@ class SmsSender(private val ctx: Context) {
         }
         try {
             if (parts.size == 1) {
-                manager.sendTextMessage(phone, null, message, sentIntents[0], null)
+                manager.sendTextMessage(phone, null, parts[0], sentIntents[0], null)
             } else {
-                manager.sendMultipartTextMessage(phone, null, parts, sentIntents, null)
+                try {
+                    manager.sendMultipartTextMessage(phone, null, parts, sentIntents, null)
+                } catch (e: SecurityException) {
+                    // Same EMS check on some phones: send each part as its own
+                    // short SMS. The receiver still waits for every part.
+                    for (i in parts.indices) manager.sendTextMessage(phone, null, parts[i], sentIntents[i], null)
+                }
             }
         } catch (e: Exception) {
             if (finished.compareAndSet(false, true)) {

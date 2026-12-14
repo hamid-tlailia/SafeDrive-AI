@@ -53,6 +53,24 @@ How to read section 2 of the report:
 - `processed` grows but `faces in last frame` = 0 while your face is visible: watch `rotation used`; the app tries other rotations every 2 s.
 - Face found but no alert with eyes closed: compare `eye-open prob L/R` (should drop below ~0.3) and `openness` (should drop below 0.35).
 
+## 2b''. v1.3.2: cancel and call timing
+
+1. Add your second phone as the only contact. Press SOS, let the countdown end.
+2. The call to the first contact starts right away, without waiting for the SMS "sent" reports.
+3. Run it again and press "Cancel" while the SMS show "in progress": the screen switches to "cancelled" at once and the Close button appears. No call, retry or messaging app follows. Messages already sent cannot be recalled; their real result still shows.
+
+## 2b'. v1.3.1: emergency SMS on long messages
+
+v1.3.0 showed `sms: unavailable (unavailable:security_sendSms)` for every contact while the short
+Test SMS worked. Cause: on some phones `SmsManager.divideMessage()` throws a SecurityException for a
+long multi-part text (the Arabic emergency message with its map link), because Android checks EMS
+support through a call that needs READ_PHONE_STATE. v1.3.1 splits the text itself (`SmsParts`),
+falls back to one short SMS per part if the multi-part send is refused the same way, and no exception
+on one SIM line stops the others. The last-resort step opens the default SMS app directly (no chooser).
+
+Check: in the diagnostic build press **Test emergency message…**, pick your own second phone, and
+expect `success`. Then run a full emergency with your second phone as a contact.
+
 ## 2c. Round 3 (v1.3.0): driving-session gate — do this first
 
 Since v1.3.0, **no drowsiness alert is possible without a driving session**. In the diagnostic build
