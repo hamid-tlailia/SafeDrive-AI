@@ -173,23 +173,22 @@ class DashboardScreen extends StatelessWidget {
 
         return LayoutBuilder(
           builder: (context, c) {
-            // Same horizon as the old header (half of a ~50 % hero), but the
-            // road now runs down the whole page behind everything.
-            final heroH = (c.maxHeight * 0.50).clamp(330.0, 470.0);
-            final horizonAt = (heroH * 0.52 / c.maxHeight).clamp(0.2, 0.6);
-            final scroll = SingleChildScrollView(
+            // One fixed screen, no scrolling: every part gets a share of the
+            // height and is scaled down (never cut) if it does not fit, so
+            // nothing moves and nothing is hidden at any text size.
+            final top = MediaQuery.paddingOf(context).top;
+            final h = c.maxHeight - top;
+            final w = c.maxWidth;
+            // Skyline just under the title.
+            final horizonAt = ((top + h * 0.21) / c.maxHeight).clamp(0.15, 0.6);
+            Widget fit(Widget child) => FittedBox(fit: BoxFit.scaleDown, child: child);
+            final header = SizedBox(
+              width: w - 72,
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Align(
-                    alignment: AlignmentDirectional.topStart,
-                    child: IconButton(
-                      tooltip: l.settingsTitle,
-                      onPressed: onOpenSettings,
-                      icon: const Icon(Icons.settings_rounded, color: _onHeroAccent, size: 30),
-                    ),
-                  ),
-                  const ShieldLogo(size: 92),
-                  const SizedBox(height: 8),
+                  const ShieldLogo(size: 76),
+                  const SizedBox(height: 6),
                   Text.rich(
                     TextSpan(
                       children: [
@@ -202,108 +201,142 @@ class DashboardScreen extends StatelessWidget {
                     ),
                     textDirection: TextDirection.ltr,
                     style: const TextStyle(
-                      fontSize: 30,
+                      fontSize: 28,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.3,
                       color: _onHero,
                       shadows: _heroShadow,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(
                     l.tagline,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      fontSize: 20,
+                      fontSize: 18,
                       fontWeight: FontWeight.w600,
-                      height: 1.35,
+                      height: 1.3,
                       color: _onHero,
                       shadows: _heroShadow,
-                    ),
-                  ),
-                  // The car on the road, between the title and the ring.
-                  const Padding(padding: EdgeInsets.only(top: 10), child: RoadCar(width: 132)),
-                  const SizedBox(height: 14),
-                  Center(child: ringButton),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                    child: Column(
-                      children: [
-                        if (s.device.isHot)
-                          _Banner(text: l.thermalWarning, color: AppColors.orange, icon: Icons.thermostat_rounded),
-                        if (s.device.isLowBattery)
-                          _Banner(text: l.batteryLow, color: AppColors.orange, icon: Icons.battery_alert_rounded),
-                        // Emergency SMS must work without the driver: warn
-                        // before the trip if Android does not allow it.
-                        if (hasContacts && s.smsReady == false)
-                          _Banner(
-                            text: l.smsNotAllowed,
-                            color: AppColors.red,
-                            icon: Icons.sms_failed_rounded,
-                            onTap: () => _allowSms(sc),
-                          ),
-                        if (active && !gps)
-                          _Banner(text: l.gpsUnavailable, color: AppColors.amber, icon: Icons.location_off_rounded),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: StatTile(
-                                icon: Icons.sos,
-                                iconWidget: const _SosBadge(),
-                                label: l.tileSos,
-                                value: !hasContacts
-                                    ? l.tileSosNoContacts
-                                    : s.smsReady == false
-                                    ? l.tileSosNoSms
-                                    : l.tileSosReady,
-                                valueColor: hasContacts ? AppColors.red : AppColors.textMuted,
-                                onTap: () => _confirmSos(context),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: StatTile(
-                                icon: Icons.location_on_rounded,
-                                iconColor: AppColors.blue,
-                                label: l.tileLocation,
-                                value: gps ? l.tileLocationFixed : l.tileLocationUnavailable,
-                                valueColor: gps ? AppColors.cyan : AppColors.textMuted,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: StatTile(
-                                icon: Icons.photo_camera_rounded,
-                                label: l.tileMonitoring,
-                                value: monValue,
-                                valueColor: monColor,
-                                onTap: () => Navigator.of(context).pushNamed(Routes.monitoring),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      s.settings.autoDetectDriving ? l.autoDetectOn : l.autoDetectOff,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textFaint, fontSize: 13),
                     ),
                   ),
                 ],
               ),
             );
+            final tiles = SizedBox(
+              width: w - 32,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (s.device.isHot)
+                    _Banner(text: l.thermalWarning, color: AppColors.orange, icon: Icons.thermostat_rounded),
+                  if (s.device.isLowBattery)
+                    _Banner(text: l.batteryLow, color: AppColors.orange, icon: Icons.battery_alert_rounded),
+                  // Emergency SMS must work without the driver: warn
+                  // before the trip if Android does not allow it.
+                  if (hasContacts && s.smsReady == false)
+                    _Banner(
+                      text: l.smsNotAllowed,
+                      color: AppColors.red,
+                      icon: Icons.sms_failed_rounded,
+                      onTap: () => _allowSms(sc),
+                    ),
+                  if (active && !gps)
+                    _Banner(text: l.gpsUnavailable, color: AppColors.amber, icon: Icons.location_off_rounded),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: StatTile(
+                          icon: Icons.sos,
+                          iconWidget: const _SosBadge(),
+                          label: l.tileSos,
+                          value: !hasContacts
+                              ? l.tileSosNoContacts
+                              : s.smsReady == false
+                              ? l.tileSosNoSms
+                              : l.tileSosReady,
+                          valueColor: hasContacts ? AppColors.red : AppColors.textMuted,
+                          onTap: () => _confirmSos(context),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: StatTile(
+                          icon: Icons.location_on_rounded,
+                          iconColor: AppColors.blue,
+                          label: l.tileLocation,
+                          value: gps ? l.tileLocationFixed : l.tileLocationUnavailable,
+                          valueColor: gps ? AppColors.cyan : AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: StatTile(
+                          icon: Icons.photo_camera_rounded,
+                          label: l.tileMonitoring,
+                          value: monValue,
+                          valueColor: monColor,
+                          onTap: () => Navigator.of(context).pushNamed(Routes.monitoring),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+            final page = Column(
+              children: [
+                Expanded(
+                  flex: 26,
+                  child: Padding(padding: const EdgeInsets.only(top: 4), child: fit(header)),
+                ),
+                // The car on the road, between the title and the ring.
+                Expanded(
+                  flex: 13,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: fit(const RoadCar(width: 132)),
+                  ),
+                ),
+                Expanded(
+                  flex: 33,
+                  child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: fit(ringButton)),
+                ),
+                Expanded(
+                  flex: 20,
+                  child: Padding(padding: const EdgeInsets.only(top: 6), child: fit(tiles)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: fit(
+                    Text(
+                      s.settings.autoDetectDriving ? l.autoDetectOn : l.autoDetectOff,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+                    ),
+                  ),
+                ),
+              ],
+            );
+            final settingsButton = IconButton(
+              tooltip: l.settingsTitle,
+              onPressed: onOpenSettings,
+              icon: const Icon(Icons.settings_rounded, color: _onHeroAccent, size: 30),
+            );
             return Stack(
               children: [
                 // Road over the whole screen, under the status bar too.
                 Positioned.fill(child: RoadScene(showCar: false, horizonAt: horizonAt)),
-                // Content (settings button included) never goes under the
-                // status bar, even when scrolled: it is clipped below it.
-                SafeArea(bottom: false, child: scroll),
+                // Content (settings button included) stays below the status bar.
+                SafeArea(
+                  bottom: false,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: page),
+                      PositionedDirectional(top: 0, start: 4, child: settingsButton),
+                    ],
+                  ),
+                ),
               ],
             );
           },
@@ -374,10 +407,15 @@ class _SosBadge extends StatelessWidget {
       borderRadius: BorderRadius.circular(9),
       boxShadow: [BoxShadow(color: AppColors.red.withValues(alpha: 0.6), blurRadius: 10)],
     ),
-    child: const Text(
-      'SOS',
-      textDirection: TextDirection.ltr,
-      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colors.white),
+    padding: const EdgeInsets.symmetric(horizontal: 3),
+    // Fits the badge at any system text size.
+    child: const FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        'SOS',
+        textDirection: TextDirection.ltr,
+        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colors.white),
+      ),
     ),
   );
 }

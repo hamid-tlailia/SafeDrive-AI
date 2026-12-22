@@ -125,6 +125,8 @@ void main() {
     expect(s.isSessionActive, isFalse);
     expect(find.byKey(const ValueKey('ring-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('ring-hint-start')), findsOneWidget);
+    // One fixed screen: nothing scrolls (the car never moves).
+    expect(find.byType(Scrollable), findsNothing);
     // No separate start or stop button anywhere on the dashboard.
     expect(find.text('بدء المراقبة'), findsNothing);
     expect(find.text('إيقاف المراقبة'), findsNothing);
