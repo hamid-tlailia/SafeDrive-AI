@@ -59,7 +59,22 @@ class _Feed {
   void closed(int d) => play(d, 0.04);
 }
 
-Future<(SessionController, List<MethodCall>)> _pump(WidgetTester tester) async {
+/// Camera that "runs" without hardware (tests only).
+class _FakeCamera extends CameraFaceAnalyzer {
+  @override
+  Future<void> start(CameraLens lens) async {
+    state = CameraState.running;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> stop() async {
+    state = CameraState.off;
+    notifyListeners();
+  }
+}
+
+Future<(SessionController, List<MethodCall>)> _pump(WidgetTester tester, {CameraFaceAnalyzer? camera}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
@@ -78,7 +93,7 @@ Future<(SessionController, List<MethodCall>)> _pump(WidgetTester tester) async {
     native: NativeBridge(),
     location: LocationService(),
     motion: MotionService(),
-    camera: CameraFaceAnalyzer(),
+    camera: camera ?? CameraFaceAnalyzer(),
     trips: trips,
     emergency: em,
   );
@@ -225,5 +240,22 @@ void main() {
     expect(s.alertState.activeAlert, DrowsinessLevel.normal);
     expect(_alarms(calls), 0);
     await tester.runAsync(() => s.debugApplyDriving(_ended));
+  });
+
+  testWidgets('monitoring keeps the camera running in the background, and releases it when stopped', (tester) async {
+    final (s, calls) = await _pump(tester, camera: _FakeCamera());
+    List<Object?> keeps() =>
+        calls.where((c) => c.method == 'setBackgroundCamera').map((c) => (c.arguments as Map)['keep']).toList();
+    await s.startMonitoring();
+    expect(keeps(), [true]);
+    // The camera foreground service is started first (Android requires it
+    // for camera use in the background).
+    final fgs = calls.indexWhere((c) => c.method == 'startForegroundService' && (c.arguments as Map)['camera'] == true);
+    final keep = calls.indexWhere((c) => c.method == 'setBackgroundCamera');
+    expect(fgs, greaterThanOrEqualTo(0));
+    expect(fgs, lessThan(keep));
+    await s.stopMonitoring();
+    expect(keeps(), [true, false]);
+    await tester.pump(const Duration(seconds: 1));
   });
 }

@@ -315,6 +315,11 @@ class SessionController extends ChangeNotifier {
     await camera.start(_settings.cameraLens);
     if (camera.state == CameraState.running) {
       await native.startForegroundService(camera: true);
+      // Keep the camera running if the driver switches to another app
+      // (maps, music): otherwise Android closes it with the app's window
+      // and closed eyes go unnoticed in the background.
+      final kept = await native.setBackgroundCamera(true);
+      diagLog.add('background camera: ${kept ? 'on' : 'unavailable'}');
       if (_settings.keepScreenOn) await native.setKeepScreenOn(true);
     }
     notifyListeners();
@@ -322,6 +327,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> stopMonitoring() async {
     monitoringRequested = false;
+    await native.setBackgroundCamera(false);
     await camera.stop();
     await native.setKeepScreenOn(false);
     attention = AttentionSnapshot.initial(DateTime.now());
@@ -360,9 +366,21 @@ class SessionController extends ChangeNotifier {
 
   /// App moved to background/foreground (camera is released in background
   /// unless the OS keeps it alive via the camera foreground service).
-  Future<void> onAppPaused() async {}
+  int _framesAtPause = 0;
+
+  /// Diagnostics: proves the camera keeps running while the app is in the
+  /// background (frame counts only, no images).
+  Future<void> onAppPaused() async {
+    _framesAtPause = camera.stats.framesProcessed;
+    if (monitoringRequested) diagLog.add('app background: camera=${camera.state.name}');
+  }
+
 
   Future<void> onAppResumed() async {
+    if (monitoringRequested) {
+      diagLog.add('app foreground: camera=${camera.state.name} '
+          'frames in background=${camera.stats.framesProcessed - _framesAtPause}');
+    }
     final action = await native.consumeLaunchAction();
     if (action == 'start_monitoring') {
       drivePromptPending = false;

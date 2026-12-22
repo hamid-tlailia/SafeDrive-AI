@@ -114,6 +114,12 @@ class NativeBridge {
 
   Future<void> stopAlarm() => _call<void>('stopAlarm');
 
+  /// Monitoring on/off: keep the camera running while the app is in the
+  /// background (held by the camera foreground service). Returns false if
+  /// the platform could not apply it.
+  Future<bool> setBackgroundCamera(bool keep) async =>
+      await _call<bool>('setBackgroundCamera', {'keep': keep}) ?? false;
+
   /// Drowsiness alert level for the small window shown over other apps
   /// while SafeDrive is in the background: 0 none, 1 early, 2 critical.
   Future<void> setAlertOverlay(int level) => _call<void>('setAlertOverlay', {'level': level});

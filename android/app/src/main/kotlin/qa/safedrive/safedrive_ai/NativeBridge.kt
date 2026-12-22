@@ -120,6 +120,14 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
 
                 "stopAlarm" -> { alarm.stop(); result.success(null) }
 
+                // Monitoring on/off: keep the camera bound while the app is in
+                // the background (camera foreground service holds it).
+                "setBackgroundCamera" -> {
+                    val keep = call.argument<Boolean>("keep") ?: false
+                    (activity as? MainActivity)?.setKeepCameraInBackground(keep)
+                    result.success(activity is MainActivity)
+                }
+
                 // 0 none, 1 early, 2 critical: small window over other apps
                 // while the app is in the background.
                 "setAlertOverlay" -> {
