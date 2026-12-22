@@ -17,7 +17,6 @@ class RingLabel extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.color,
-    this.showIcon = true,
   });
 
   final double ringSize;
@@ -25,7 +24,6 @@ class RingLabel extends StatelessWidget {
   final String title;
   final String subtitle;
   final Color color;
-  final bool showIcon;
 
   /// Side of the square inscribed in the inner circle, with a 4 px margin.
   static double boxSide(double ringSize, double stroke) => (ringSize - 2 * stroke) / math.sqrt2 - 4;
@@ -75,21 +73,6 @@ class RingLabel extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (showIcon) ...[
-                // Real car picture (see assets/images/LICENSE-car_side.md).
-                // Falls back to the old icon if the image cannot load.
-                Image.asset(
-                  'assets/images/car_side.png',
-                  key: const ValueKey('ring-car'),
-                  height: 38,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.medium,
-                  excludeFromSemantics: true,
-                  errorBuilder: (_, _, _) =>
-                      Icon(Icons.directions_car_rounded, size: 36, color: Colors.white.withValues(alpha: 0.95)),
-                ),
-                const SizedBox(height: 4),
-              ],
               Text(
                 title,
                 textAlign: TextAlign.center,

@@ -130,7 +130,8 @@ class DashboardScreen extends StatelessWidget {
                               stops: [0, 0.75, 1],
                             ).createShader(r),
                             blendMode: BlendMode.dstIn,
-                            child: const RoadScene(),
+                            // The car is the RoadCar picture in the column below.
+                            child: const RoadScene(showCar: false),
                           ),
                         ),
                         SafeArea(
@@ -185,7 +186,12 @@ class DashboardScreen extends StatelessWidget {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 16),
+                                // The car on the road, between the title and the ring.
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 10),
+                                  child: RoadCar(width: 230),
+                                ),
+                                const SizedBox(height: 12),
                                 Center(
                                   child: GestureDetector(
                                     onTap: () => Navigator.of(context).pushNamed(Routes.monitoring),
@@ -201,15 +207,12 @@ class DashboardScreen extends StatelessWidget {
                                           size: 196,
                                           color: ring,
                                           stroke: 7,
-                                          // While verifying, the two-line progress text
-                                          // needs the room: no icon.
                                           child: RingLabel(
                                             ringSize: 196,
                                             stroke: 7,
                                             title: title,
                                             subtitle: subtitle,
                                             color: ring,
-                                            showIcon: ds.state != DrivingState.candidate,
                                           ),
                                         ),
                                       ),

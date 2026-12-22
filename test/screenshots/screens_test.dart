@@ -199,6 +199,13 @@ Future<void> _shot(WidgetTester tester, String name) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 150));
   }
+  // Decode bundled pictures (the road car) for real before capturing.
+  await tester.runAsync(() async {
+    for (final e in find.byType(Image).evaluate()) {
+      await precacheImage((e.widget as Image).image, e);
+    }
+  });
+  await tester.pump();
   await tester.runAsync(() async {
     final b = _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final img = await b.toImage(pixelRatio: _dpr);

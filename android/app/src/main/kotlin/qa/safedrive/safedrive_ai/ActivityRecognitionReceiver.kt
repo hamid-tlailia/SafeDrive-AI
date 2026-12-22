@@ -54,14 +54,35 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
             val event = mapOf("type" to type, "confidence" to a.confidence, "time" to res.time)
             Handler(Looper.getMainLooper()).post { runCatching { s.success(event) } }
         }
-        // While the app is on screen, the app itself asks (on-screen card).
-        // Otherwise (closed, or alive in the background) ask here.
-        if (appVisible) return
+        // Background prompt evidence: a sustained streak of "in vehicle"
+        // readings with no contradicting reading (see DrivePromptGate).
         val p = prefs(context)
-        if (type == "vehicle" && a.confidence >= 75 && p.getBoolean(KEY_ENABLED, false) &&
+        val now = System.currentTimeMillis()
+        val kind = when (a.type) {
+            DetectedActivity.IN_VEHICLE -> DrivePromptGate.Kind.VEHICLE
+            DetectedActivity.STILL -> DrivePromptGate.Kind.STILL
+            DetectedActivity.ON_FOOT, DetectedActivity.WALKING, DetectedActivity.RUNNING -> DrivePromptGate.Kind.FOOT
+            DetectedActivity.ON_BICYCLE -> DrivePromptGate.Kind.BICYCLE
+            DetectedActivity.TILTING -> DrivePromptGate.Kind.TILTING
+            else -> DrivePromptGate.Kind.UNKNOWN
+        }
+        val tilting = res.getActivityConfidence(DetectedActivity.TILTING)
+        val streak = DrivePromptGate.update(
+            VehicleStreak(p.getLong(KEY_VEH_SINCE, 0), p.getLong(KEY_VEH_LAST, 0), p.getInt(KEY_VEH_COUNT, 0)),
+            kind, a.confidence, tilting, now,
+        )
+        p.edit()
+            .putLong(KEY_VEH_SINCE, streak.since)
+            .putLong(KEY_VEH_LAST, streak.last)
+            .putInt(KEY_VEH_COUNT, streak.count)
+            .apply()
+
+        // While the app is on screen, the app itself asks (on-screen card,
+        // only after GPS speed confirms the trip). Otherwise ask here.
+        if (appVisible) return
+        if (DrivePromptGate.shouldPrompt(streak, now) && p.getBoolean(KEY_ENABLED, false) &&
             p.getBoolean(KEY_ASK, true) && !p.getBoolean(KEY_SESSION, false)
         ) {
-            val now = System.currentTimeMillis()
             if (now - p.getLong(KEY_LAST_NOTIFY, 0) > 20 * 60_000L &&
                 now >= p.getLong(KEY_SNOOZE_UNTIL, 0)
             ) {
@@ -86,6 +107,9 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
         private const val KEY_LAUNCH_TOKEN = "launch_token"
         private const val KEY_ASK = "ask_on_driving"
         private const val KEY_SNOOZE_UNTIL = "snooze_until"
+        private const val KEY_VEH_SINCE = "veh_streak_since"
+        private const val KEY_VEH_LAST = "veh_streak_last"
+        private const val KEY_VEH_COUNT = "veh_streak_count"
         private const val SNOOZE_MS = 60 * 60_000L
         private const val NOTIFICATION_ID = 2001
         private const val ACTION_NOT_NOW = "qa.safedrive.DRIVE_PROMPT_NOT_NOW"

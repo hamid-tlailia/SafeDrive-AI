@@ -17,8 +17,54 @@ class RoadScene extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-        child: CustomPaint(painter: _RoadPainter(laneColor, showCar, tint), size: Size.infinite),
-      );
+    child: CustomPaint(painter: _RoadPainter(laneColor, showCar, tint), size: Size.infinite),
+  );
+}
+
+/// The car on the dashboard road: the real car picture
+/// (see assets/images/LICENSE-car_side.md) with a soft shadow under the
+/// wheels. Laid out in the page column (it takes its own space), so it can
+/// never cover the title or the ring at any text size.
+class RoadCar extends StatelessWidget {
+  const RoadCar({super.key, this.width = 220});
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = width * 147 / 480;
+    return SizedBox(
+      width: width,
+      height: h,
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            left: width * 0.04,
+            right: width * 0.04,
+            bottom: -h * 0.06,
+            height: h * 0.22,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.all(Radius.elliptical(width, h * 0.22)),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.7), blurRadius: 10)],
+              ),
+            ),
+          ),
+          Image.asset(
+            'assets/images/car_side.png',
+            key: const ValueKey('road-car'),
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => FittedBox(
+              child: Icon(Icons.directions_car_filled_rounded, color: Colors.white.withValues(alpha: 0.9)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _RoadPainter extends CustomPainter {
@@ -91,13 +137,21 @@ class _RoadPainter extends CustomPainter {
     );
     // Lane edges (glowing).
     void glowLine(Offset a, Offset b, Color c, double wd) {
-      canvas.drawLine(a, b, Paint()
-        ..color = c.withValues(alpha: 0.6)
-        ..strokeWidth = wd * 3
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
-      canvas.drawLine(a, b, Paint()
-        ..color = c
-        ..strokeWidth = wd);
+      canvas.drawLine(
+        a,
+        b,
+        Paint()
+          ..color = c.withValues(alpha: 0.6)
+          ..strokeWidth = wd * 3
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+      );
+      canvas.drawLine(
+        a,
+        b,
+        Paint()
+          ..color = c
+          ..strokeWidth = wd,
+      );
     }
 
     glowLine(Offset(vp.dx - 4, vp.dy), Offset(-w * 0.02, h), lane, 2.2);
@@ -109,9 +163,13 @@ class _RoadPainter extends CustomPainter {
         final t1 = math.pow((i + 0.45) / 7, 1.8).toDouble();
         final a = Offset(vp.dx + side * w * 0.17 * t0, vp.dy + (h - vp.dy) * t0);
         final b = Offset(vp.dx + side * w * 0.17 * t1, vp.dy + (h - vp.dy) * t1);
-        canvas.drawLine(a, b, Paint()
-          ..color = Colors.white.withValues(alpha: 0.45)
-          ..strokeWidth = 1 + 2 * t1);
+        canvas.drawLine(
+          a,
+          b,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.45)
+            ..strokeWidth = 1 + 2 * t1,
+        );
       }
     }
     // Speed streaks.
@@ -120,9 +178,13 @@ class _RoadPainter extends CustomPainter {
       final side = i.isEven ? -1 : 1;
       final a = Offset(vp.dx + side * w * 0.42 * t, vp.dy + (h - vp.dy) * t);
       final b = Offset(vp.dx + side * w * 0.55 * (t + 0.15), vp.dy + (h - vp.dy) * (t + 0.15));
-      canvas.drawLine(a, b, Paint()
-        ..color = (i % 3 == 0 ? AppColors.red : lane).withValues(alpha: 0.35)
-        ..strokeWidth = 1.2);
+      canvas.drawLine(
+        a,
+        b,
+        Paint()
+          ..color = (i % 3 == 0 ? AppColors.red : lane).withValues(alpha: 0.35)
+          ..strokeWidth = 1.2,
+      );
     }
     if (car) _car(canvas, Offset(w / 2, h * 0.78), w * 0.42);
   }
@@ -176,9 +238,12 @@ class _RoadPainter extends CustomPainter {
     );
     // Tail-light bar.
     final tl = Rect.fromCenter(center: c.translate(0, -ch * 0.08), width: cw * 0.86, height: ch * 0.07);
-    canvas.drawRect(tl.inflate(4), Paint()
-      ..color = AppColors.red.withValues(alpha: 0.7)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+    canvas.drawRect(
+      tl.inflate(4),
+      Paint()
+        ..color = AppColors.red.withValues(alpha: 0.7)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+    );
     canvas.drawRRect(RRect.fromRectAndRadius(tl, const Radius.circular(3)), Paint()..color = const Color(0xFFFF4A4A));
     // Wheels.
     for (final dx in [-0.36, 0.36]) {
@@ -206,15 +271,18 @@ class ShieldLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-        dimension: size,
-        child: Stack(alignment: Alignment.center, children: [
-          CustomPaint(size: Size.square(size), painter: _ShieldPainter(color)),
-          Padding(
-            padding: EdgeInsets.only(bottom: size * 0.08),
-            child: Icon(Icons.directions_car_filled_rounded, size: size * 0.42, color: Colors.white),
-          ),
-        ]),
-      );
+    dimension: size,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        CustomPaint(size: Size.square(size), painter: _ShieldPainter(color)),
+        Padding(
+          padding: EdgeInsets.only(bottom: size * 0.08),
+          child: Icon(Icons.directions_car_filled_rounded, size: size * 0.42, color: Colors.white),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ShieldPainter extends CustomPainter {
@@ -237,30 +305,42 @@ class _ShieldPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
     final outer = shield(s, s.width * 0.06);
-    canvas.drawPath(outer, Paint()
-      ..color = color.withValues(alpha: 0.55)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s.width * 0.09
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
-    canvas.drawPath(outer, Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF0D2E55), Color(0xFF07152C)],
-      ).createShader(Offset.zero & s));
-    canvas.drawPath(outer, Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s.width * 0.045);
+    canvas.drawPath(
+      outer,
+      Paint()
+        ..color = color.withValues(alpha: 0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s.width * 0.09
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+    );
+    canvas.drawPath(
+      outer,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0D2E55), Color(0xFF07152C)],
+        ).createShader(Offset.zero & s),
+    );
+    canvas.drawPath(
+      outer,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s.width * 0.045,
+    );
     // Road curve under the car.
     final road = Path()
       ..moveTo(s.width * 0.36, s.height * 0.86)
       ..quadraticBezierTo(s.width * 0.48, s.height * 0.7, s.width * 0.66, s.height * 0.64);
-    canvas.drawPath(road, Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = s.width * 0.05);
+    canvas.drawPath(
+      road,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = s.width * 0.05,
+    );
   }
 
   @override
@@ -274,36 +354,43 @@ class CrashIllustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: height,
-        child: Stack(alignment: Alignment.center, children: [
-          Positioned.fill(child: CustomPaint(painter: _BurstPainter())),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            textDirection: TextDirection.ltr,
-            children: [
-              Transform.rotate(
-                angle: 0.08,
-                child: Icon(Icons.directions_car_filled_rounded, size: height * 0.62, color: const Color(0xFF8E9BB8)),
-              ),
-              SizedBox(width: height * 0.02),
-              Transform(
-                alignment: Alignment.center,
-                transform: Matrix4.diagonal3Values(-1, 1, 1),
-                child: Icon(Icons.directions_car_filled_rounded, size: height * 0.62, color: const Color(0xFFB6BCCB)),
-              ),
-            ],
-          ),
-        ]),
-      );
+    height: height,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Positioned.fill(child: CustomPaint(painter: _BurstPainter())),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          textDirection: TextDirection.ltr,
+          children: [
+            Transform.rotate(
+              angle: 0.08,
+              child: Icon(Icons.directions_car_filled_rounded, size: height * 0.62, color: const Color(0xFF8E9BB8)),
+            ),
+            SizedBox(width: height * 0.02),
+            Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.diagonal3Values(-1, 1, 1),
+              child: Icon(Icons.directions_car_filled_rounded, size: height * 0.62, color: const Color(0xFFB6BCCB)),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 class _BurstPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size s) {
     final c = s.center(Offset.zero).translate(0, -s.height * 0.05);
-    canvas.drawCircle(c, s.height * 0.45, Paint()
-      ..color = AppColors.orange.withValues(alpha: 0.45)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 30));
+    canvas.drawCircle(
+      c,
+      s.height * 0.45,
+      Paint()
+        ..color = AppColors.orange.withValues(alpha: 0.45)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 30),
+    );
     final p = Path();
     const n = 14;
     for (var i = 0; i <= n * 2; i++) {
@@ -312,10 +399,14 @@ class _BurstPainter extends CustomPainter {
       final pt = c + Offset(math.cos(a) * r, math.sin(a) * r);
       i == 0 ? p.moveTo(pt.dx, pt.dy) : p.lineTo(pt.dx, pt.dy);
     }
-    canvas.drawPath(p, Paint()
-      ..shader = RadialGradient(colors: [Colors.white, AppColors.amber, AppColors.orangeDeep, Color(0x00FF3B3B)],
-              stops: const [0, 0.25, 0.6, 1])
-          .createShader(Rect.fromCircle(center: c, radius: s.height * 0.42)));
+    canvas.drawPath(
+      p,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [Colors.white, AppColors.amber, AppColors.orangeDeep, Color(0x00FF3B3B)],
+          stops: const [0, 0.25, 0.6, 1],
+        ).createShader(Rect.fromCircle(center: c, radius: s.height * 0.42)),
+    );
   }
 
   @override

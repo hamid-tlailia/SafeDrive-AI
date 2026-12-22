@@ -72,4 +72,6 @@ flutter {
 dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("androidx.core:core-ktx:1.16.0")
+    // JVM unit tests of pure native logic only; not packaged in the app.
+    testImplementation("junit:junit:4.13.2")
 }

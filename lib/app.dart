@@ -155,12 +155,22 @@ class AlertHost extends StatelessWidget {
         uiAlertTrace.report(key);
         // "Turn on tracking?" only when nothing safety-critical is showing.
         final showPrompt = overlay == null && sc.session.drivePromptPending && !sc.session.isMonitoring;
+        // Drowsiness alerts are compact windows placed directly above the
+        // app (no full-screen route); emergency screens stay full screen.
+        final compact = key == 'early' || key == 'critical';
         return Stack(children: [
           child,
           if (showPrompt) const DrivePromptCard(),
+          if (compact)
+            AnimatedSwitcher(
+              // Fade only: the window is in place (and its button tappable)
+              // from the first frame.
+              duration: const Duration(milliseconds: 200),
+              child: KeyedSubtree(key: ValueKey(key), child: overlay!),
+            ),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 250),
-            child: overlay == null
+            child: overlay == null || compact
                 ? const SizedBox.shrink(key: ValueKey('none'))
                 : KeyedSubtree(
                     key: ValueKey(key),

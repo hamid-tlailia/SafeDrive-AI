@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Scrollable;
+import 'package:material_ui/material_ui.dart' show MaterialApp, Scrollable, ValueKey;
 import 'package:safedrive_ai/app.dart';
 import 'package:safedrive_ai/core/diagnostics/diag_log.dart';
 import 'package:safedrive_ai/core/platform/native_bridge.dart';
@@ -120,6 +120,10 @@ void main() {
     s.debugNotify();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('تنبيه النعاس المبكر'), findsOneWidget);
+    // Compact window: well short of the full screen, app visible above it.
+    final screen = tester.getSize(find.byType(MaterialApp).first);
+    expect(tester.getSize(find.byKey(const ValueKey('early-panel'))).height, lessThan(screen.height * 0.55));
+    expect(tester.getTopLeft(find.byKey(const ValueKey('early-panel'))).dy, greaterThan(screen.height * 0.3));
     // "Ignore" is disabled for the first 5 s.
     expect(find.text('تجاهل (5 ثوانٍ)'), findsOneWidget);
     await tester.tap(find.text('حسناً'));
