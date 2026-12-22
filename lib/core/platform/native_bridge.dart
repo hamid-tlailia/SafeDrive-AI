@@ -114,6 +114,22 @@ class NativeBridge {
 
   Future<void> stopAlarm() => _call<void>('stopAlarm');
 
+  /// Drowsiness alert level for the small window shown over other apps
+  /// while SafeDrive is in the background: 0 none, 1 early, 2 critical.
+  Future<void> setAlertOverlay(int level) => _call<void>('setAlertOverlay', {'level': level});
+
+  /// [onAck] runs when the driver presses the background window's button.
+  void setAlertAckHandler(void Function() onAck) {
+    try {
+      _ch.setMethodCallHandler((call) async {
+        if (call.method == 'alertAcknowledged') onAck();
+        return null;
+      });
+    } catch (_) {
+      // No platform binding (pure unit tests): nothing to listen to.
+    }
+  }
+
   /// Foreground service keeps sensors/GPS/camera alive with a visible
   /// notification while a session is active. Must be called while the app
   /// is in the foreground (Android 14+ restriction for camera FGS).

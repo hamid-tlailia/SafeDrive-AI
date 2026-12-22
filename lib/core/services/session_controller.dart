@@ -189,6 +189,13 @@ class SessionController extends ChangeNotifier {
   // ---------------------------------------------------------------------
 
   Future<void> init(AppSettings s) async {
+    // Button on the small alert window shown over other apps.
+    native.setAlertAckHandler(() {
+      if (alertState.activeAlert != DrowsinessLevel.normal) {
+        diagLog.add('alert acknowledged from background window');
+        acknowledgeAlert();
+      }
+    });
     applySettings(s);
     await trips.closeDanglingTrips();
     await trips.purgeOlderThan(s.retentionDays);
@@ -332,6 +339,7 @@ class SessionController extends ChangeNotifier {
     drowsiness.reset();
     alertState = DrowsinessState.initial;
     _criticalSince = null;
+    _syncAlertOverlay();
     await native.stopAlarm();
     if (hadAlert) diagLog.add('alerts cleared ($why)');
   }
@@ -437,6 +445,7 @@ class SessionController extends ChangeNotifier {
     // Alerts are authorized only during a confirmed driving session. Face
     // tracking itself keeps running for the monitoring screen.
     alertState = drowsiness.update(attention, motion: motion, sessionActive: isSessionActive);
+    _syncAlertOverlay();
     if (motion != prev.motion) {
       final v = _lastSpeedMps;
       final acc = _lastSpeedAccMps;
@@ -591,11 +600,27 @@ class SessionController extends ChangeNotifier {
     }
   }
 
+  int _overlayLevel = 0;
+
+  /// Keeps the native background alert window in step with [alertState]
+  /// (shown only while the app is not on screen; native decides).
+  void _syncAlertOverlay() {
+    final level = switch (alertState.activeAlert) {
+      DrowsinessLevel.critical => 2,
+      DrowsinessLevel.early => 1,
+      _ => 0,
+    };
+    if (level == _overlayLevel) return;
+    _overlayLevel = level;
+    unawaited(native.setAlertOverlay(level));
+  }
+
   /// Driver acknowledged the drowsiness alert on screen.
   void acknowledgeAlert() {
     drowsiness.acknowledge(DateTime.now());
     alertState = drowsiness.state;
     _criticalSince = null;
+    _syncAlertOverlay();
     unawaited(native.stopAlarm());
     notifyListeners();
   }

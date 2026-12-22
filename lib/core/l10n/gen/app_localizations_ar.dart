@@ -1059,4 +1059,19 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get permWhyOverlay =>
       'ليظهر سؤال «فعّل التتبع؟» كنافذة صغيرة فوق أي تطبيق عند اكتشاف القيادة، حتى والتطبيق مغلق.';
+
+  @override
+  String get endSessionTitle => 'إنهاء المراقبة؟';
+
+  @override
+  String get endSessionText => 'سيتوقف تتبع الانتباه وتنتهي الرحلة الحالية.';
+
+  @override
+  String get endSessionConfirm => 'إنهاء';
+
+  @override
+  String get ringTapToStart => 'اضغط للبدء';
+
+  @override
+  String get ringTapToEnd => 'اضغط للإنهاء';
 }

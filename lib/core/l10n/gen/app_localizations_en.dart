@@ -1069,4 +1069,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get permWhyOverlay =>
       'So the \"Turn on tracking?\" question appears as a small window over any app when driving is detected, even when the app is closed.';
+
+  @override
+  String get endSessionTitle => 'End monitoring?';
+
+  @override
+  String get endSessionText =>
+      'Attention tracking stops and the current trip ends.';
+
+  @override
+  String get endSessionConfirm => 'End';
+
+  @override
+  String get ringTapToStart => 'Tap to start';
+
+  @override
+  String get ringTapToEnd => 'Tap to end';
 }

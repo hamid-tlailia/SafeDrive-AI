@@ -37,10 +37,15 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         ActivityRecognitionReceiver.appVisible = true
+        // In the app the full-screen alert takes over from the small window.
+        AlertOverlay.onVisibilityChanged(this)
+        DrivePromptOverlay.hide(this)
     }
 
     override fun onPause() {
         ActivityRecognitionReceiver.appVisible = false
+        // Leaving the app during an alert: show it as a small window.
+        AlertOverlay.onVisibilityChanged(this)
         super.onPause()
     }
 

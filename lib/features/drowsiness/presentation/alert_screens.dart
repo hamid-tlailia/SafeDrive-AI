@@ -6,6 +6,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/routing/app_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/glow_widgets.dart';
+import '../../../shared/widgets/illustrations.dart';
 import '../domain/drowsiness_engine.dart';
 
 String reasonText(AppLocalizations l, DrowsinessReason r) => switch (r) {
@@ -19,51 +20,7 @@ String reasonText(AppLocalizations l, DrowsinessReason r) => switch (r) {
       DrowsinessReason.combined => l.reasonCombined,
     };
 
-/// Compact alert window: anchored at the bottom, above the navigation bar,
-/// so the rest of the screen (camera preview, map) stays visible. It never
-/// covers the whole screen; the alarm sound and vibration carry the urgency.
-class _AlertPanel extends StatelessWidget {
-  const _AlertPanel({required this.color, required this.panelKey, required this.children});
-  final Color color;
-  final Key panelKey;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final maxH = MediaQuery.sizeOf(context).height * 0.55;
-    return SafeArea(
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, 76),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxH, maxWidth: 560),
-            child: Material(
-              key: panelKey,
-              color: AppColors.bgElevated,
-              elevation: 12,
-              shadowColor: color,
-              borderRadius: BorderRadius.circular(22),
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: color, width: 2.5),
-                  boxShadow: [BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 24)],
-                ),
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                child: SingleChildScrollView(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: children),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Level 2 — early drowsiness warning (orange), as a compact window.
+/// Level 2 — early drowsiness warning (orange).
 class EarlyWarningScreen extends StatefulWidget {
   const EarlyWarningScreen({super.key});
   @override
@@ -97,59 +54,79 @@ class _EarlyWarningScreenState extends State<EarlyWarningScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final reasons = context.scope.session.alertState.reasons;
-    return _AlertPanel(
-      color: AppColors.orange,
-      panelKey: const ValueKey('early-panel'),
-      children: [
-        Row(children: [
-          Pulse(min: 0.9, child: Icon(Icons.coffee_rounded, size: 44, color: AppColors.orange)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(l.earlyTitle,
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.orange)),
-              Text(l.earlySubtitle, style: const TextStyle(fontSize: 15)),
-              if (reasons.isNotEmpty)
-                Text(reasons.map((r) => reasonText(l, r)).join(' • '),
-                    style: TextStyle(fontSize: 13, color: AppColors.amber)),
-            ]),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        Text(l.earlyAdvice,
-            textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, height: 1.3)),
-        const SizedBox(height: 12),
-        // Two equal buttons: long Arabic labels wrap instead of overflowing.
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Expanded(
-            child: GlowButton(
-              label: _ignoreIn > 0 ? l.earlyIgnoreIn(_ignoreIn) : l.earlyIgnore,
-              color: AppColors.textMuted,
-              filled: false,
-              height: 56,
-              fontSize: 15,
-              onPressed: _ignoreIn > 0 ? null : _ack,
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: Stack(children: [
+          Positioned.fill(child: RoadScene(laneColor: AppColors.orange, showCar: false, tint: AppColors.orangeDeep)),
+          Positioned.fill(child: Container(color: AppColors.bgDeep.withValues(alpha: 0.55))),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              child: Column(children: [
+                const SizedBox(height: 24),
+                GlowIcon(Icons.warning_amber_rounded, color: AppColors.orange, size: 100),
+                const SizedBox(height: 8),
+                Text(l.earlyTitle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.orange)),
+                const SizedBox(height: 6),
+                Text(l.earlySubtitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
+                if (reasons.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(reasons.map((r) => reasonText(l, r)).join(' • '),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 14, color: AppColors.amber)),
+                  ),
+                const Spacer(),
+                Pulse(
+                  min: 0.95,
+                  child: NeonRing(
+                    size: 210,
+                    color: AppColors.orange,
+                    stroke: 9,
+                    child: Icon(Icons.coffee_rounded, size: 86, color: Color(0xFFF7E3C4)),
+                  ),
+                ),
+                const Spacer(),
+                Text(l.earlyAdvice,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, height: 1.4)),
+                const SizedBox(height: 22),
+                GlowButton(
+                  label: l.earlyOk,
+                  color: AppColors.orange,
+                  colorEnd: AppColors.orangeDeep,
+                  icon: Icons.pause_rounded,
+                  height: 64,
+                  fontSize: 22,
+                  onPressed: _ack,
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: 220,
+                  child: GlowButton(
+                    label: _ignoreIn > 0 ? l.earlyIgnoreIn(_ignoreIn) : l.earlyIgnore,
+                    color: AppColors.textMuted,
+                    filled: false,
+                    icon: Icons.hourglass_bottom_rounded,
+                    height: 50,
+                    fontSize: 16,
+                    onPressed: _ignoreIn > 0 ? null : _ack,
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ]),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: GlowButton(
-              label: l.earlyOk,
-              color: AppColors.orange,
-              colorEnd: AppColors.orangeDeep,
-              height: 56,
-              fontSize: 17,
-              onPressed: _ack,
-            ),
-          ),
         ]),
-      ],
+      ),
     );
   }
 }
 
-/// Level 3 — critical danger (red), as a compact window with one large
-/// button. The alarm keeps sounding until it is pressed.
+/// Level 3 — critical danger (red).
 class CriticalAlertScreen extends StatelessWidget {
   const CriticalAlertScreen({super.key});
 
@@ -157,56 +134,77 @@ class CriticalAlertScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final sc = context.scope;
-    return ListenableBuilder(
-      listenable: sc.session,
-      builder: (context, _) {
-        final st = sc.session.alertState;
-        final reasons = st.reasons.toList();
-        final started = st.alertStartedAt;
-        final remaining = started == null
-            ? sc.session.settings.criticalToSosSec
-            : (sc.session.settings.criticalToSosSec - DateTime.now().difference(started).inSeconds).clamp(0, 999);
-        return _AlertPanel(
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: GlowBackground(
           color: AppColors.red,
-          panelKey: const ValueKey('critical-panel'),
-          children: [
-            Row(children: [
-              Pulse(min: 0.85, period: 700, child: Icon(Icons.warning_amber_rounded, size: 52, color: AppColors.red)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(l.criticalTitle,
-                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.red)),
-                  Text(reasons.isEmpty ? l.reasonPerclos : reasonText(l, reasons.first),
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                  Text(l.criticalStopNow, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                ]),
-              ),
-            ]),
-            const SizedBox(height: 14),
-            GlowButton(
-              label: l.criticalStopButton,
-              color: AppColors.red,
-              colorEnd: AppColors.redDeep,
-              height: 68,
-              fontSize: 24,
-              onPressed: sc.session.acknowledgeAlert,
+          intensity: 0.45,
+          child: SafeArea(
+            child: ListenableBuilder(
+              listenable: sc.session,
+              builder: (context, _) {
+                final st = sc.session.alertState;
+                final reasons = st.reasons.toList();
+                final started = st.alertStartedAt;
+                final remaining = started == null
+                    ? sc.session.settings.criticalToSosSec
+                    : (sc.session.settings.criticalToSosSec - DateTime.now().difference(started).inSeconds)
+                        .clamp(0, 999);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  child: Column(children: [
+                    const SizedBox(height: 24),
+                    Pulse(min: 0.9, period: 700, child: GlowIcon(Icons.warning_amber_rounded, color: AppColors.red, size: 110)),
+                    const SizedBox(height: 8),
+                    Text(l.criticalTitle,
+                        style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, color: AppColors.red)),
+                    const SizedBox(height: 10),
+                    Text(
+                      reasons.isEmpty ? l.reasonPerclos : reasonText(l, reasons.first),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
+                    ),
+                    Text(l.criticalStopNow,
+                        textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
+                    const Spacer(),
+                    SizedBox(
+                      width: 190,
+                      height: 150,
+                      child: CornerBrackets(
+                        color: AppColors.red,
+                        length: 34,
+                        stroke: 4,
+                        child: Center(child: GlowIcon(Icons.visibility_rounded, color: Colors.white, size: 96)),
+                      ),
+                    ),
+                    const Spacer(),
+                    GlowButton(
+                      label: l.criticalStopButton,
+                      color: AppColors.red,
+                      colorEnd: AppColors.redDeep,
+                      height: 70,
+                      fontSize: 26,
+                      onPressed: sc.session.acknowledgeAlert,
+                    ),
+                    const SizedBox(height: 22),
+                    if (sc.session.settings.criticalToSos)
+                      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Flexible(
+                          child: Text(l.criticalWillCall(remaining),
+                              textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, height: 1.4)),
+                        ),
+                        const SizedBox(width: 12),
+                        Icon(Icons.phone_in_talk_rounded, color: AppColors.red, size: 30),
+                      ]),
+                    const SizedBox(height: 28),
+                  ]),
+                );
+              },
             ),
-            if (sc.session.settings.criticalToSos)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Flexible(
-                    child: Text(l.criticalWillCall(remaining),
-                        textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, height: 1.35)),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(Icons.phone_in_talk_rounded, color: AppColors.red, size: 24),
-                ]),
-              ),
-          ],
-        );
-      },
+          ),
+        ),
+      ),
     );
   }
 }

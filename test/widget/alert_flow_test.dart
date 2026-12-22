@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show MaterialApp, Scrollable, ValueKey;
+import 'package:material_ui/material_ui.dart' show Scrollable, ValueKey;
 import 'package:safedrive_ai/app.dart';
 import 'package:safedrive_ai/core/diagnostics/diag_log.dart';
 import 'package:safedrive_ai/core/platform/native_bridge.dart';
@@ -114,19 +114,46 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('dashboard: the ring is the start button, no bottom start button', (tester) async {
+  testWidgets('dashboard: no start/stop buttons; ring tap ends only after confirmation', (tester) async {
+    // Phone sensors are not available in tests: silent stand-ins.
+    for (final name in const ['method', 'accelerometer', 'gyroscope', 'user_accel', 'magnetometer', 'barometer']) {
+      final sc = MethodChannel('dev.fluttercommunity.plus/sensors/$name');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(sc, (c) async => null);
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(sc, null));
+    }
     final (s, _, _) = await _pump(tester);
     expect(s.isSessionActive, isFalse);
-    // The ring carries the "Start monitoring" pill and is tappable.
     expect(find.byKey(const ValueKey('ring-button')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ring-start')), findsOneWidget);
-    // "Start monitoring" appears once: inside the ring, not as a bar button.
-    expect(find.text('بدء المراقبة'), findsOneWidget);
-    expect(
-      find.ancestor(of: find.text('بدء المراقبة'), matching: find.byKey(const ValueKey('ring-button'))),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('stop-monitoring')), findsNothing);
+    expect(find.byKey(const ValueKey('ring-hint-start')), findsOneWidget);
+    // No separate start or stop button anywhere on the dashboard.
+    expect(find.text('بدء المراقبة'), findsNothing);
+    expect(find.text('إيقاف المراقبة'), findsNothing);
+
+    await tester.runAsync(() => s.startManualSession());
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(s.isSessionActive, isTrue);
+    expect(find.byKey(const ValueKey('ring-hint-end')), findsOneWidget);
+
+    // Tap → confirmation; "Cancel" keeps the session.
+    await tester.tap(find.byKey(const ValueKey('ring-button')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('end-confirm')), findsOneWidget);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('end-confirm')), findsNothing);
+    expect(s.isSessionActive, isTrue);
+
+    // Tap → "End" ends it.
+    await tester.tap(find.byKey(const ValueKey('ring-button')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('end-confirm-yes')));
+    await tester.pump(const Duration(milliseconds: 400));
+    // stopSession does real async work (sensors, database).
+    for (var i = 0; i < 20 && s.isSessionActive; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
+    expect(s.isSessionActive, isFalse);
   });
 
   testWidgets('early warning shows and "OK" acknowledges it', (tester) async {
@@ -135,10 +162,6 @@ void main() {
     s.debugNotify();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('تنبيه النعاس المبكر'), findsOneWidget);
-    // Compact window: well short of the full screen, app visible above it.
-    final screen = tester.getSize(find.byType(MaterialApp).first);
-    expect(tester.getSize(find.byKey(const ValueKey('early-panel'))).height, lessThan(screen.height * 0.55));
-    expect(tester.getTopLeft(find.byKey(const ValueKey('early-panel'))).dy, greaterThan(screen.height * 0.3));
     // "Ignore" is disabled for the first 5 s.
     expect(find.text('تجاهل (5 ثوانٍ)'), findsOneWidget);
     await tester.tap(find.text('حسناً'));
@@ -190,5 +213,13 @@ void main() {
     expect(s.lastAlarmReport?.audible, isTrue);
     expect(find.byType(CriticalAlertScreen), findsOneWidget);
     expect(uiAlertTrace.shown, 'critical');
+    // The background window (shown only when the app is not on screen) is
+    // told the level, and cleared when the driver acknowledges.
+    List<Object?> levels() =>
+        calls.where((c) => c.method == 'setAlertOverlay').map((c) => (c.arguments as Map)['level']).toList();
+    expect(levels().last, 2);
+    s.acknowledgeAlert();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(levels().last, 0);
   });
 }

@@ -112,16 +112,19 @@ class DashboardScreen extends StatelessWidget {
 
         // Center ring = the start button: tap to start monitoring, or to
         // open the camera view while a session runs.
+        // Bright hint when idle (the idle ring is grey).
+        final hint = active ? ring : AppColors.cyan;
         final ringButton = Semantics(
           button: true,
-          label: active ? '$title. $subtitle' : '${l.startMonitoring}. $title. $subtitle',
+          label: '$title. $subtitle. ${active ? l.ringTapToEnd : l.ringTapToStart}',
           child: Material(
             key: const ValueKey('ring-button'),
             type: MaterialType.circle,
             color: Colors.transparent,
             child: InkWell(
               customBorder: const CircleBorder(),
-              onTap: active ? () => Navigator.of(context).pushNamed(Routes.monitoring) : () => _start(context),
+              // One tap starts; during a session a tap asks to confirm the end.
+              onTap: active ? () => _confirmEnd(context) : () => _start(context),
               // No endless pulse on the blurred ring: redrawing it 60 times a
               // second for a whole trip heated the phone. RepaintBoundary
               // keeps the static ring from repainting with the screen.
@@ -143,31 +146,23 @@ class DashboardScreen extends StatelessWidget {
                       title: title,
                       subtitle: subtitle,
                       color: ring,
-                      leading: active
-                          ? null
-                          : Container(
-                              key: const ValueKey('ring-start'),
-                              padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(colors: [AppColors.cyan, AppColors.blue]),
-                                borderRadius: BorderRadius.circular(30),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.play_arrow_rounded, color: AppColors.bgDeep, size: 24),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    l.startMonitoring,
-                                    style: TextStyle(
-                                      color: AppColors.bgDeep,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                      // Small hint only (no separate start/stop button).
+                      leading: Row(
+                        key: ValueKey(active ? 'ring-hint-end' : 'ring-hint-start'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            active ? Icons.stop_circle_outlined : Icons.play_circle_fill_rounded,
+                            color: ring,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            active ? l.ringTapToEnd : l.ringTapToStart,
+                            style: TextStyle(color: hint, fontWeight: FontWeight.w700, fontSize: 13),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -230,25 +225,6 @@ class DashboardScreen extends StatelessWidget {
                   const Padding(padding: EdgeInsets.only(top: 10), child: RoadCar(width: 132)),
                   const SizedBox(height: 14),
                   Center(child: ringButton),
-                  if (active)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('stop-monitoring'),
-                        onPressed: () => s.stopSession(),
-                        icon: Icon(Icons.stop_rounded, color: AppColors.red),
-                        label: Text(
-                          l.stopMonitoring,
-                          style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w700),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: AppColors.red.withValues(alpha: 0.8)),
-                          backgroundColor: AppColors.bgDeep.withValues(alpha: 0.92),
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                        ),
-                      ),
-                    ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
                     child: Column(
@@ -334,6 +310,30 @@ class DashboardScreen extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// Second tap on the ring: confirm before ending the session.
+  Future<void> _confirmEnd(BuildContext context) async {
+    final l = context.l10n;
+    final session = context.scope.session;
+    final end = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('end-confirm'),
+        title: Text(l.endSessionTitle),
+        content: Text(l.endSessionText),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+          FilledButton(
+            key: const ValueKey('end-confirm-yes'),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l.endSessionConfirm),
+          ),
+        ],
+      ),
+    );
+    if (end == true) await session.stopSession();
   }
 
   Future<void> _start(BuildContext context) async {

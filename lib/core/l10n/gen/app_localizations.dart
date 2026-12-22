@@ -2068,6 +2068,36 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'ليظهر سؤال «فعّل التتبع؟» كنافذة صغيرة فوق أي تطبيق عند اكتشاف القيادة، حتى والتطبيق مغلق.'**
   String get permWhyOverlay;
+
+  /// No description provided for @endSessionTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إنهاء المراقبة؟'**
+  String get endSessionTitle;
+
+  /// No description provided for @endSessionText.
+  ///
+  /// In ar, this message translates to:
+  /// **'سيتوقف تتبع الانتباه وتنتهي الرحلة الحالية.'**
+  String get endSessionText;
+
+  /// No description provided for @endSessionConfirm.
+  ///
+  /// In ar, this message translates to:
+  /// **'إنهاء'**
+  String get endSessionConfirm;
+
+  /// No description provided for @ringTapToStart.
+  ///
+  /// In ar, this message translates to:
+  /// **'اضغط للبدء'**
+  String get ringTapToStart;
+
+  /// No description provided for @ringTapToEnd.
+  ///
+  /// In ar, this message translates to:
+  /// **'اضغط للإنهاء'**
+  String get ringTapToEnd;
 }
 
 class _AppLocalizationsDelegate

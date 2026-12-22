@@ -36,6 +36,10 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
 
     init {
         channel.setMethodCallHandler(this)
+        // Driver pressed the background alert window's button.
+        AlertOverlay.onAcknowledge = {
+            runCatching { channel.invokeMethod("alertAcknowledged", null) }
+        }
         activityChannel.setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                 ActivityRecognitionReceiver.sink = events
@@ -48,6 +52,8 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
     }
 
     fun dispose() {
+        AlertOverlay.onAcknowledge = null
+        AlertOverlay.setLevel(ctx, AlertOverlay.NONE)
         channel.setMethodCallHandler(null)
         activityChannel.setStreamHandler(null)
         ActivityRecognitionReceiver.sink = null
@@ -113,6 +119,13 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
                 }
 
                 "stopAlarm" -> { alarm.stop(); result.success(null) }
+
+                // 0 none, 1 early, 2 critical: small window over other apps
+                // while the app is in the background.
+                "setAlertOverlay" -> {
+                    AlertOverlay.setLevel(ctx, call.argument<Int>("level") ?: AlertOverlay.NONE)
+                    result.success(DrivePromptOverlay.canShow(ctx))
+                }
 
                 "startForegroundService" -> {
                     val camera = call.argument<Boolean>("camera") ?: false
