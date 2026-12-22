@@ -1062,4 +1062,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get permAllGranted => 'All permissions are on';
+
+  @override
+  String get permOverlay => 'Display over other apps';
+
+  @override
+  String get permWhyOverlay =>
+      'So the \"Turn on tracking?\" question appears as a small window over any app when driving is detected, even when the app is closed.';
 }

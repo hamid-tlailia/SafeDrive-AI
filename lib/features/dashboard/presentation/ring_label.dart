@@ -17,6 +17,7 @@ class RingLabel extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.color,
+    this.leading,
   });
 
   final double ringSize;
@@ -24,6 +25,10 @@ class RingLabel extends StatelessWidget {
   final String title;
   final String subtitle;
   final Color color;
+
+  /// Optional widget above the title (the "Start" pill when the ring is
+  /// the start button). Scaled down with the text, so it stays inside too.
+  final Widget? leading;
 
   /// Side of the square inscribed in the inner circle, with a 4 px margin.
   static double boxSide(double ringSize, double stroke) => (ringSize - 2 * stroke) / math.sqrt2 - 4;
@@ -73,6 +78,7 @@ class RingLabel extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (leading != null) ...[FittedBox(fit: BoxFit.scaleDown, child: leading!), const SizedBox(height: 6)],
               Text(
                 title,
                 textAlign: TextAlign.center,

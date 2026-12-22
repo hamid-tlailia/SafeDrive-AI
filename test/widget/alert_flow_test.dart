@@ -114,6 +114,21 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('dashboard: the ring is the start button, no bottom start button', (tester) async {
+    final (s, _, _) = await _pump(tester);
+    expect(s.isSessionActive, isFalse);
+    // The ring carries the "Start monitoring" pill and is tappable.
+    expect(find.byKey(const ValueKey('ring-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ring-start')), findsOneWidget);
+    // "Start monitoring" appears once: inside the ring, not as a bar button.
+    expect(find.text('بدء المراقبة'), findsOneWidget);
+    expect(
+      find.ancestor(of: find.text('بدء المراقبة'), matching: find.byKey(const ValueKey('ring-button'))),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('stop-monitoring')), findsNothing);
+  });
+
   testWidgets('early warning shows and "OK" acknowledges it', (tester) async {
     final (s, _, _) = await _pump(tester);
     s.alertState = const DrowsinessState(level: DrowsinessLevel.early, activeAlert: DrowsinessLevel.early);

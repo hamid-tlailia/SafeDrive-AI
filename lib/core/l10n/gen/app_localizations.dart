@@ -2056,6 +2056,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'كل الأذونات مفعّلة'**
   String get permAllGranted;
+
+  /// No description provided for @permOverlay.
+  ///
+  /// In ar, this message translates to:
+  /// **'الظهور فوق التطبيقات'**
+  String get permOverlay;
+
+  /// No description provided for @permWhyOverlay.
+  ///
+  /// In ar, this message translates to:
+  /// **'ليظهر سؤال «فعّل التتبع؟» كنافذة صغيرة فوق أي تطبيق عند اكتشاف القيادة، حتى والتطبيق مغلق.'**
+  String get permWhyOverlay;
 }
 
 class _AppLocalizationsDelegate

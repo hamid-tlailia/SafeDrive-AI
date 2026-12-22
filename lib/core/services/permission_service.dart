@@ -2,7 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:permission_handler/permission_handler.dart';
 
-enum AppPermission { camera, location, activity, notifications, sms, phone }
+enum AppPermission { camera, location, activity, notifications, sms, phone, overlay }
 
 /// Central place for runtime permissions. Never assumes a permission is
 /// granted; callers must handle denial gracefully.
@@ -14,9 +14,12 @@ class PermissionService {
         AppPermission.notifications => Permission.notification,
         AppPermission.sms => Permission.sms,
         AppPermission.phone => Permission.phone,
+        // "Display over other apps": the driving question as a small window
+        // over any app (Android only). Requesting it opens the system page.
+        AppPermission.overlay => Permission.systemAlertWindow,
       };
 
-  /// SMS/phone permissions only exist on Android.
+  /// SMS/phone/overlay permissions only exist on Android.
   List<AppPermission> get relevant => Platform.isAndroid
       ? AppPermission.values
       : const [AppPermission.camera, AppPermission.location, AppPermission.activity, AppPermission.notifications];

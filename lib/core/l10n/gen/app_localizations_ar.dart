@@ -1052,4 +1052,11 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get permAllGranted => 'كل الأذونات مفعّلة';
+
+  @override
+  String get permOverlay => 'الظهور فوق التطبيقات';
+
+  @override
+  String get permWhyOverlay =>
+      'ليظهر سؤال «فعّل التتبع؟» كنافذة صغيرة فوق أي تطبيق عند اكتشاف القيادة، حتى والتطبيق مغلق.';
 }

@@ -33,6 +33,9 @@
     <!-- Emergency workflow (sideloaded build). Google Play restricts SEND_SMS. -->
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- "Display over other apps": the driving question as a small window
+         over any app when the app is closed (approved by the owner). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <application

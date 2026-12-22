@@ -685,6 +685,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> with WidgetsBindingObserv
           AppPermission.notifications => l.permNotifications,
           AppPermission.sms => l.permSms,
           AppPermission.phone => l.permPhone,
+          AppPermission.overlay => l.permOverlay,
         };
     return ListenableBuilder(
       listenable: sc.app,

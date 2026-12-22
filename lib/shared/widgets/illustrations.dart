@@ -8,30 +8,35 @@ import '../../core/theme/app_theme.dart';
 /// recreates the photographic header of the reference without bundling
 /// third-party imagery.
 class RoadScene extends StatelessWidget {
-  // ignore: prefer_initializing_formals
-  const RoadScene({super.key, Color? laneColor, this.showCar = true, this.tint}) : _laneColor = laneColor;
+  const RoadScene({super.key, Color? laneColor, this.showCar = true, this.tint, this.horizonAt = 0.52})
+    // ignore: prefer_initializing_formals
+    : _laneColor = laneColor;
   final Color? _laneColor;
   Color get laneColor => _laneColor ?? AppColors.cyan;
   final bool showCar;
   final Color? tint;
 
+  /// Horizon height as a fraction of the scene (0.52 for a header; lower
+  /// for a full-screen background, so the road runs down the whole page).
+  final double horizonAt;
+
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(painter: _RoadPainter(laneColor, showCar, tint), size: Size.infinite),
+    child: CustomPaint(painter: _RoadPainter(laneColor, showCar, tint, horizonAt), size: Size.infinite),
   );
 }
 
 /// The car on the dashboard road: the real car picture
-/// (see assets/images/LICENSE-car_side.md) with a soft shadow under the
+/// (see assets/images/LICENSE-car_rear.md) with a soft shadow under the
 /// wheels. Laid out in the page column (it takes its own space), so it can
 /// never cover the title or the ring at any text size.
 class RoadCar extends StatelessWidget {
-  const RoadCar({super.key, this.width = 220});
+  const RoadCar({super.key, this.width = 150});
   final double width;
 
   @override
   Widget build(BuildContext context) {
-    final h = width * 147 / 480;
+    final h = width * 291 / 359;
     return SizedBox(
       width: width,
       height: h,
@@ -52,7 +57,7 @@ class RoadCar extends StatelessWidget {
             ),
           ),
           Image.asset(
-            'assets/images/car_side.png',
+            'assets/images/car_rear.png',
             key: const ValueKey('road-car'),
             fit: BoxFit.contain,
             filterQuality: FilterQuality.medium,
@@ -68,15 +73,18 @@ class RoadCar extends StatelessWidget {
 }
 
 class _RoadPainter extends CustomPainter {
-  _RoadPainter(this.lane, this.car, this.tint);
+  _RoadPainter(this.lane, this.car, this.tint, this.horizonAt);
   final Color lane;
   final bool car;
   final Color? tint;
+  final double horizonAt;
 
   @override
   void paint(Canvas canvas, Size s) {
     final w = s.width, h = s.height;
-    final horizon = h * 0.52;
+    final horizon = h * horizonAt;
+    // Skyline proportions follow the header design, whatever the scene height.
+    final sh = horizon / 0.52;
     // Sky.
     canvas.drawRect(
       Offset.zero & s,
@@ -108,7 +116,7 @@ class _RoadPainter extends CustomPainter {
     while (x < w) {
       final bw = 10 + rnd.nextDouble() * 22;
       final distCenter = ((x + bw / 2) - w / 2).abs() / (w / 2);
-      final bh = (h * 0.08) + rnd.nextDouble() * h * 0.22 * (0.5 + distCenter);
+      final bh = (sh * 0.08) + rnd.nextDouble() * sh * 0.22 * (0.5 + distCenter);
       final r = Rect.fromLTWH(x, horizon - bh, bw, bh);
       canvas.drawRect(r, bPaint);
       for (var wy = r.top + 4; wy < r.bottom - 4; wy += 6) {
@@ -258,7 +266,7 @@ class _RoadPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RoadPainter o) => o.lane != lane || o.car != car || o.tint != tint;
+  bool shouldRepaint(_RoadPainter o) => o.lane != lane || o.car != car || o.tint != tint || o.horizonAt != horizonAt;
 }
 
 /// App logo: glowing shield containing a car and road.

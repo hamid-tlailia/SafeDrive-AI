@@ -10,7 +10,7 @@ void main() {
         textDirection: TextDirection.ltr,
         child: Column(
           children: [
-            RoadCar(width: 230),
+            RoadCar(width: 132),
             SizedBox(
               width: 196,
               height: 196,
@@ -27,7 +27,7 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('road-car')), findsOneWidget);
-    expect(tester.getSize(find.byType(RoadCar)), const Size(230, 230 * 147 / 480));
+    expect(tester.getSize(find.byType(RoadCar)), const Size(132, 132 * 291 / 359));
     // No picture of any kind inside the ring label.
     expect(find.descendant(of: find.byType(RingLabel), matching: find.byType(Image)), findsNothing);
   });

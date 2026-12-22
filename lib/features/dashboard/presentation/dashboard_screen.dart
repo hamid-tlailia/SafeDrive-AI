@@ -40,15 +40,15 @@ class DashboardScreen extends StatelessWidget {
         String title = l.drvIdle;
         String subtitle = s.settings.autoDetectDriving ? l.dashWaitingDrive : l.autoDetectOff;
         String monitoringSubtitle() => switch (cam) {
-              CameraState.running => switch (tracking) {
-                  TrackingStatus.ok => l.dashSafeDriving,
-                  TrackingStatus.notStarted => l.monCalibrating,
-                  _ => l.monTrackingUnavailable,
-                },
-              CameraState.starting => l.monCamStarting,
-              CameraState.error || CameraState.noCamera || CameraState.permissionDenied => l.monCameraError,
-              _ => l.monCameraOff,
-            };
+          CameraState.running => switch (tracking) {
+            TrackingStatus.ok => l.dashSafeDriving,
+            TrackingStatus.notStarted => l.monCalibrating,
+            _ => l.monTrackingUnavailable,
+          },
+          CameraState.starting => l.monCamStarting,
+          CameraState.error || CameraState.noCamera || CameraState.permissionDenied => l.monCameraError,
+          _ => l.monCameraOff,
+        };
         switch (ds.state) {
           case DrivingState.idle:
             break;
@@ -60,8 +60,13 @@ class DashboardScreen extends StatelessWidget {
             subtitle = switch (ds.evidence) {
               DrivingEvidence.vehicleActivityOnly => l.drvWaitingSpeed,
               DrivingEvidence.blockedByFootOrBike => l.drvBlockedFoot,
-              _ => '${l.drvProgress('${(ds.progress * 100).floor().clamp(0, 99)}')}\n'
-                  '${ds.confidence >= 0.75 ? l.drvEvidenceHigh : ds.confidence >= 0.4 ? l.drvEvidenceMedium : l.drvEvidenceLow}',
+              _ =>
+                '${l.drvProgress('${(ds.progress * 100).floor().clamp(0, 99)}')}\n'
+                    '${ds.confidence >= 0.75
+                        ? l.drvEvidenceHigh
+                        : ds.confidence >= 0.4
+                        ? l.drvEvidenceMedium
+                        : l.drvEvidenceLow}',
             };
           case DrivingState.stopping:
             ring = AppColors.blue;
@@ -92,11 +97,11 @@ class DashboardScreen extends StatelessWidget {
         // live (only during a confirmed session).
         final monValue = switch (cam) {
           CameraState.running => switch (tracking) {
-              TrackingStatus.ok => active ? l.tileMonitoringActive : l.tileFaceNoTrip,
-              TrackingStatus.notStarted => l.monCamActive,
-              TrackingStatus.lowQuality => l.monTrackingUnavailable,
-              TrackingStatus.noFace => l.tileMonitoringNoFace,
-            },
+            TrackingStatus.ok => active ? l.tileMonitoringActive : l.tileFaceNoTrip,
+            TrackingStatus.notStarted => l.monCamActive,
+            TrackingStatus.lowQuality => l.monTrackingUnavailable,
+            TrackingStatus.noFace => l.tileMonitoringNoFace,
+          },
           CameraState.starting => l.monCamStarting,
           CameraState.error || CameraState.noCamera || CameraState.permissionDenied => l.monCameraError,
           _ => l.tileMonitoringOff,
@@ -105,127 +110,145 @@ class DashboardScreen extends StatelessWidget {
             ? (tracking == TrackingStatus.ok ? (active ? AppColors.green : AppColors.cyan) : AppColors.orange)
             : (cam == CameraState.error ? AppColors.red : AppColors.textFaint);
 
+        // Center ring = the start button: tap to start monitoring, or to
+        // open the camera view while a session runs.
+        final ringButton = Semantics(
+          button: true,
+          label: active ? '$title. $subtitle' : '${l.startMonitoring}. $title. $subtitle',
+          child: Material(
+            key: const ValueKey('ring-button'),
+            type: MaterialType.circle,
+            color: Colors.transparent,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: active ? () => Navigator.of(context).pushNamed(Routes.monitoring) : () => _start(context),
+              // No endless pulse on the blurred ring: redrawing it 60 times a
+              // second for a whole trip heated the phone. RepaintBoundary
+              // keeps the static ring from repainting with the screen.
+              child: RepaintBoundary(
+                child: DecoratedBox(
+                  // Filled, raised disc so the ring reads as a button.
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(colors: [ring.withValues(alpha: 0.30), ring.withValues(alpha: 0.08)]),
+                    boxShadow: [BoxShadow(color: ring.withValues(alpha: 0.35), blurRadius: 26, spreadRadius: 1)],
+                  ),
+                  child: NeonRing(
+                    size: 196,
+                    color: ring,
+                    stroke: 7,
+                    child: RingLabel(
+                      ringSize: 196,
+                      stroke: 7,
+                      title: title,
+                      subtitle: subtitle,
+                      color: ring,
+                      leading: active
+                          ? null
+                          : Container(
+                              key: const ValueKey('ring-start'),
+                              padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(colors: [AppColors.cyan, AppColors.blue]),
+                                borderRadius: BorderRadius.circular(30),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.play_arrow_rounded, color: AppColors.bgDeep, size: 24),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    l.startMonitoring,
+                                    style: TextStyle(
+                                      color: AppColors.bgDeep,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
         return LayoutBuilder(
           builder: (context, c) {
+            // Same horizon as the old header (half of a ~50 % hero), but the
+            // road now runs down the whole page behind everything.
             final heroH = (c.maxHeight * 0.50).clamp(330.0, 470.0);
+            final horizonAt = (heroH * 0.52 / c.maxHeight).clamp(0.2, 0.6);
             final scroll = SingleChildScrollView(
               child: Column(
                 children: [
-                  // Header and ring are laid out in sequence (never overlapping);
-                  // the hero keeps at least its design height on short screens.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: heroH + 70),
-                    child: Stack(
+                  Align(
+                    alignment: AlignmentDirectional.topStart,
+                    child: IconButton(
+                      tooltip: l.settingsTitle,
+                      onPressed: onOpenSettings,
+                      icon: const Icon(Icons.settings_rounded, color: _onHeroAccent, size: 30),
+                    ),
+                  ),
+                  const ShieldLogo(size: 92),
+                  const SizedBox(height: 8),
+                  Text.rich(
+                    TextSpan(
                       children: [
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          top: 0,
-                          height: heroH,
-                          child: ShaderMask(
-                            shaderCallback: (r) => const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Colors.white, Colors.white, Colors.transparent],
-                              stops: [0, 0.75, 1],
-                            ).createShader(r),
-                            blendMode: BlendMode.dstIn,
-                            // The car is the RoadCar picture in the column below.
-                            child: const RoadScene(showCar: false),
-                          ),
-                        ),
-                        SafeArea(
-                          bottom: false,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(minHeight: heroH + 70 - MediaQuery.paddingOf(context).top),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  children: [
-                                    Align(
-                                      alignment: AlignmentDirectional.topStart,
-                                      child: IconButton(
-                                        tooltip: l.settingsTitle,
-                                        onPressed: onOpenSettings,
-                                        icon: const Icon(Icons.settings_rounded, color: _onHeroAccent, size: 30),
-                                      ),
-                                    ),
-                                    const ShieldLogo(size: 92),
-                                    const SizedBox(height: 8),
-                                    Text.rich(
-                                      TextSpan(
-                                        children: [
-                                          TextSpan(text: 'SafeDrive '),
-                                          TextSpan(
-                                            text: 'AI',
-                                            style: TextStyle(color: _onHeroAccent),
-                                          ),
-                                        ],
-                                      ),
-                                      textDirection: TextDirection.ltr,
-                                      style: const TextStyle(
-                                        fontSize: 30,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.3,
-                                        color: _onHero,
-                                        shadows: _heroShadow,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      l.tagline,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.35,
-                                        color: _onHero,
-                                        shadows: _heroShadow,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                // The car on the road, between the title and the ring.
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 10),
-                                  child: RoadCar(width: 230),
-                                ),
-                                const SizedBox(height: 12),
-                                Center(
-                                  child: GestureDetector(
-                                    onTap: () => Navigator.of(context).pushNamed(Routes.monitoring),
-                                    child: Semantics(
-                                      button: true,
-                                      label: '$title. $subtitle',
-                                      // No endless pulse on the blurred ring: redrawing
-                                      // it 60 times a second for a whole trip heated
-                                      // the phone. RepaintBoundary keeps the static ring
-                                      // from repainting with the rest of the screen.
-                                      child: RepaintBoundary(
-                                        child: NeonRing(
-                                          size: 196,
-                                          color: ring,
-                                          stroke: 7,
-                                          child: RingLabel(
-                                            ringSize: 196,
-                                            stroke: 7,
-                                            title: title,
-                                            subtitle: subtitle,
-                                            color: ring,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                        TextSpan(text: 'SafeDrive '),
+                        TextSpan(
+                          text: 'AI',
+                          style: TextStyle(color: _onHeroAccent),
                         ),
                       ],
                     ),
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
+                      color: _onHero,
+                      shadows: _heroShadow,
+                    ),
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    l.tagline,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                      color: _onHero,
+                      shadows: _heroShadow,
+                    ),
+                  ),
+                  // The car on the road, between the title and the ring.
+                  const Padding(padding: EdgeInsets.only(top: 10), child: RoadCar(width: 132)),
+                  const SizedBox(height: 14),
+                  Center(child: ringButton),
+                  if (active)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('stop-monitoring'),
+                        onPressed: () => s.stopSession(),
+                        icon: Icon(Icons.stop_rounded, color: AppColors.red),
+                        label: Text(
+                          l.stopMonitoring,
+                          style: TextStyle(color: AppColors.red, fontWeight: FontWeight.w700),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: AppColors.red.withValues(alpha: 0.8)),
+                          backgroundColor: AppColors.bgDeep.withValues(alpha: 0.92),
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                        ),
+                      ),
+                    ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
                     child: Column(
@@ -255,8 +278,8 @@ class DashboardScreen extends StatelessWidget {
                                 value: !hasContacts
                                     ? l.tileSosNoContacts
                                     : s.smsReady == false
-                                        ? l.tileSosNoSms
-                                        : l.tileSosReady,
+                                    ? l.tileSosNoSms
+                                    : l.tileSosReady,
                                 valueColor: hasContacts ? AppColors.red : AppColors.textMuted,
                                 onTap: () => _confirmSos(context),
                               ),
@@ -287,41 +310,24 @@ class DashboardScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Text(
+                      s.settings.autoDetectDriving ? l.autoDetectOn : l.autoDetectOff,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.textFaint, fontSize: 13),
+                    ),
+                  ),
                 ],
               ),
             );
-            return Column(
+            return Stack(
               children: [
-                Expanded(child: scroll),
-                PinnedActionBar(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (active)
-                        GlowButton(
-                          label: l.stopMonitoring,
-                          color: AppColors.red,
-                          filled: false,
-                          icon: Icons.stop_rounded,
-                          onPressed: () => s.stopSession(),
-                        )
-                      else
-                        GlowButton(
-                          label: l.startMonitoring,
-                          color: AppColors.cyan,
-                          colorEnd: AppColors.blue,
-                          icon: Icons.play_arrow_rounded,
-                          textColor: AppColors.bgDeep,
-                          onPressed: () => _start(context),
-                        ),
-                      const SizedBox(height: 6),
-                      Text(
-                        s.settings.autoDetectDriving ? l.autoDetectOn : l.autoDetectOff,
-                        style: TextStyle(color: AppColors.textFaint, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
+                // Road over the whole screen, under the status bar too.
+                Positioned.fill(child: RoadScene(showCar: false, horizonAt: horizonAt)),
+                // Content (settings button included) never goes under the
+                // status bar, even when scrolled: it is clipped below it.
+                SafeArea(bottom: false, child: scroll),
               ],
             );
           },

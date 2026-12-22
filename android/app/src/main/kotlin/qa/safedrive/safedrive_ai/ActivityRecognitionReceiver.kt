@@ -31,12 +31,8 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
         // "Not now" on the prompt: our own explicit broadcast (the receiver
         // is not exported), carries no data.
         if (intent.action == ACTION_NOT_NOW) {
-            val p = prefs(context)
-            p.edit()
-                .remove(KEY_LAUNCH_TOKEN)
-                .putLong(KEY_SNOOZE_UNTIL, System.currentTimeMillis() + SNOOZE_MS)
-                .apply()
-            context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+            DrivePromptOverlay.hide(context)
+            snooze(context)
             return
         }
         if (!ActivityRecognitionResult.hasResult(intent)) return
@@ -87,7 +83,7 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
                 now >= p.getLong(KEY_SNOOZE_UNTIL, 0)
             ) {
                 p.edit().putLong(KEY_LAST_NOTIFY, now).apply()
-                notifyDriving(context)
+                askDriver(context)
             }
         }
     }
@@ -116,13 +112,17 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
 
         /** Removes the driving prompt (the driver answered it in the app). */
         fun cancelPrompt(c: Context) {
+            DrivePromptOverlay.hide(c)
             c.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         }
 
         /** Driver's choice: ask to turn on tracking when driving is detected. */
         fun setAskOnDriving(c: Context, ask: Boolean) {
             prefs(c).edit().putBoolean(KEY_ASK, ask).apply()
-            if (!ask) c.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+            if (!ask) {
+                DrivePromptOverlay.hide(c)
+                c.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+            }
         }
 
         /** Consumes the one-time launch token; true if [token] matches. */
@@ -175,6 +175,40 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
             }
         }
 
+        /** Snoozes the question for an hour ("Not now"). */
+        private fun snooze(c: Context) {
+            prefs(c).edit()
+                .remove(KEY_LAUNCH_TOKEN)
+                .putLong(KEY_SNOOZE_UNTIL, System.currentTimeMillis() + SNOOZE_MS)
+                .apply()
+            c.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        }
+
+        /** New one-time token so only this question can trigger auto-start. */
+        private fun newToken(c: Context): String {
+            val token = java.util.UUID.randomUUID().toString()
+            prefs(c).edit().putString(KEY_LAUNCH_TOKEN, token).apply()
+            return token
+        }
+
+        /**
+         * Asks the driver: a small window over the current app when
+         * "Display over other apps" is allowed, otherwise the notification.
+         * An unanswered window becomes the notification.
+         */
+        private fun askDriver(c: Context) {
+            val app = c.applicationContext
+            val ar = app.resources.configuration.locales[0].language == "ar"
+            val token = newToken(app)
+            val shown = DrivePromptOverlay.show(
+                app, ar,
+                onYes = { runCatching { DrivePromptOverlay.openApp(app, token) } },
+                onNo = { snooze(app) },
+                onTimeout = { notifyDriving(app) },
+            )
+            if (!shown) notifyDriving(app)
+        }
+
         private fun notifyDriving(c: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !MonitoringService.granted(c, Manifest.permission.POST_NOTIFICATIONS)
@@ -185,9 +219,9 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
                     NotificationChannel(CHANNEL, "Driving detected", NotificationManager.IMPORTANCE_HIGH)
                 )
             }
-            // One-time token so only this notification can trigger auto-start.
-            val token = java.util.UUID.randomUUID().toString()
-            prefs(c).edit().putString(KEY_LAUNCH_TOKEN, token).apply()
+            // One-time token so only this question can trigger auto-start
+            // (reuses the window's token if the window timed out).
+            val token = prefs(c).getString(KEY_LAUNCH_TOKEN, null) ?: newToken(c)
             val open = PendingIntent.getActivity(
                 c, 7,
                 Intent(c, MainActivity::class.java)

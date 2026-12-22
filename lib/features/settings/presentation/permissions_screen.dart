@@ -85,6 +85,7 @@ class _PermissionsIntroScreenState extends State<PermissionsIntroScreen> with Wi
           AppPermission.notifications => (l.permNotifications, l.permWhyNotifications, Icons.notifications_rounded),
           AppPermission.sms => (l.permSms, l.permWhySms, Icons.sms_rounded),
           AppPermission.phone => (l.permPhone, l.permWhyPhone, Icons.call_rounded),
+          AppPermission.overlay => (l.permOverlay, l.permWhyOverlay, Icons.picture_in_picture_alt_rounded),
         };
     final allGranted = _perm.isNotEmpty && _perm.values.every((s) => s.isGranted);
     return ListenableBuilder(
