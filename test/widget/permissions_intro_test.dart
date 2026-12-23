@@ -134,4 +134,73 @@ void main() {
     await tester.pump();
     expect(app.settings.askOnDriving, isFalse);
   });
+
+  group('on app open, closed permissions window', () {
+    Future<void> openWith(WidgetTester tester, PermissionService perms) async {
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => MissingPermissionsDialog.showIfNeeded(context, perms),
+            child: const Text('open'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('lists only the closed ones; nothing requested until tapped; closes when all on', (tester) async {
+      final perms = _FakePerms({
+        AppPermission.camera: PermissionStatus.granted,
+        AppPermission.location: PermissionStatus.denied,
+        AppPermission.overlay: PermissionStatus.denied,
+      });
+      await openWith(tester, perms);
+      expect(find.byKey(const ValueKey('missing-perms')), findsOneWidget);
+      expect(find.byKey(const ValueKey('missing-camera')), findsNothing);
+      expect(find.byKey(const ValueKey('missing-location')), findsOneWidget);
+      expect(find.byKey(const ValueKey('missing-overlay')), findsOneWidget);
+      expect(perms.requested, isEmpty);
+
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('missing-location')), matching: find.byType(TextButton)));
+      await tester.pump();
+      await tester.pump();
+      expect(perms.requested, [AppPermission.location]);
+      expect(find.byKey(const ValueKey('missing-location')), findsNothing);
+      expect(find.byKey(const ValueKey('missing-perms')), findsOneWidget);
+
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('missing-overlay')), matching: find.byType(TextButton)));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('missing-perms')), findsNothing, reason: 'all on: closes by itself');
+    });
+
+    testWidgets('all on: no window; Later closes it', (tester) async {
+      await openWith(tester, _FakePerms({AppPermission.camera: PermissionStatus.granted}));
+      expect(find.byKey(const ValueKey('missing-perms')), findsNothing);
+
+      final perms = _FakePerms({AppPermission.sms: PermissionStatus.permanentlyDenied});
+      await openWith(tester, perms);
+      expect(find.byKey(const ValueKey('missing-perms')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('missing-later')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('missing-perms')), findsNothing);
+      expect(perms.requested, isEmpty);
+    });
+
+    testWidgets('status unreadable: no window (never claims a permission is off)', (tester) async {
+      await openWith(tester, _ThrowingPerms());
+      expect(find.byKey(const ValueKey('missing-perms')), findsNothing);
+    });
+  });
+}
+
+class _ThrowingPerms extends PermissionService {
+  @override
+  Future<Map<AppPermission, PermissionStatus>> statuses() async => throw Exception('no plugin');
 }

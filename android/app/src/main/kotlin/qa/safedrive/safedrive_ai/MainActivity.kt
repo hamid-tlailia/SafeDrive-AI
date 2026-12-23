@@ -1,29 +1,11 @@
 package qa.safedrive.safedrive_ai
 
 import android.content.Intent
-import androidx.lifecycle.Lifecycle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var bridge: NativeBridge? = null
-
-    private fun activityLifecycle(): Lifecycle = super.lifecycle
-
-    /** Lifecycle given to plugins; stays active in the background while
-     *  attention monitoring is on (see MonitoringLifecycle). */
-    private var monitoring: MonitoringLifecycle? = null
-
-    private fun monitoringLifecycle(): MonitoringLifecycle =
-        monitoring ?: MonitoringLifecycle(this, activityLifecycle()).also { monitoring = it }
-
-    override val lifecycle: Lifecycle
-        get() = monitoringLifecycle().registry
-
-    /** Monitoring on/off (from Dart): keep the camera running in the background. */
-    fun setKeepCameraInBackground(keep: Boolean) {
-        monitoringLifecycle().keepAlive = keep
-    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

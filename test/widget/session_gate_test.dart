@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safedrive_ai/app.dart';
@@ -84,6 +86,7 @@ Future<(SessionController, List<MethodCall>)> _pump(WidgetTester tester, {Camera
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, (c) async {
     calls.add(c);
     if (c.method == 'startAlarm') return {'soundRequested': true, 'soundPlaying': true, 'alarmVolume': 5, 'alarmVolumeMax': 7};
+    if (c.method == 'startBackgroundCamera') return 'ok';
     return null;
   });
   addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, null));
@@ -242,20 +245,80 @@ void main() {
     await tester.runAsync(() => s.debugApplyDriving(_ended));
   });
 
-  testWidgets('monitoring keeps the camera running in the background, and releases it when stopped', (tester) async {
-    final (s, calls) = await _pump(tester, camera: _FakeCamera());
-    List<Object?> keeps() =>
-        calls.where((c) => c.method == 'setBackgroundCamera').map((c) => (c.arguments as Map)['keep']).toList();
+  testWidgets('app in background: native camera takes over, closed eyes still alert; back in app it hands back',
+      (tester) async {
+    // Phone sensors are not available in tests: silent stand-ins.
+    for (final name in const ['method', 'accelerometer', 'gyroscope', 'user_accel', 'magnetometer', 'barometer']) {
+      final sc = MethodChannel('dev.fluttercommunity.plus/sensors/$name');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(sc, (c) async => null);
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(sc, null));
+    }
+    final cam = _FakeCamera();
+    final (s, calls) = await _pump(tester, camera: cam);
+    // Background camera frames arrive on their own channel.
+    final faces = StreamController<Map<String, Object?>>();
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('qa.safedrive/bgface'),
+      MockStreamHandler.inline(onListen: (args, sink) {
+        faces.stream.listen(sink.success);
+      }),
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockStreamHandler(const EventChannel('qa.safedrive/bgface'), null);
+      faces.close();
+    });
+    await tester.runAsync(() => s.startManualSession());
     await s.startMonitoring();
-    expect(keeps(), [true]);
-    // The camera foreground service is started first (Android requires it
-    // for camera use in the background).
-    final fgs = calls.indexWhere((c) => c.method == 'startForegroundService' && (c.arguments as Map)['camera'] == true);
-    final keep = calls.indexWhere((c) => c.method == 'setBackgroundCamera');
-    expect(fgs, greaterThanOrEqualTo(0));
-    expect(fgs, lessThan(keep));
-    await s.stopMonitoring();
-    expect(keeps(), [true, false]);
+    expect(cam.state, CameraState.running);
+
+    // Driver switches to another app.
+    await s.onAppPaused();
+    expect(cam.state, CameraState.off, reason: 'in-app camera released');
+    expect(calls.where((c) => c.method == 'startBackgroundCamera'), hasLength(1));
+    expect((calls.firstWhere((c) => c.method == 'startBackgroundCamera').arguments as Map)['front'], isTrue);
+    expect(s.isMonitoring, isTrue);
+
+    // Real-time frames from the background camera: eyes open, then closed.
+    List<double> eye(double cx, double cy, double open) =>
+        [cx - 10, cy, cx - 5, cy - open, cx, cy - open, cx + 5, cy - open, cx + 10, cy, cx + 5, cy + open, cx, cy + open, cx - 5, cy + open];
+    Map<String, Object?> frame(double p) => {
+          'time': DateTime.now().millisecondsSinceEpoch,
+          'face': true,
+          'w': 480,
+          'h': 640,
+          'boxW': 200.0,
+          'lp': p,
+          'rp': p,
+          'pitch': 0.0,
+          'yaw': 0.0,
+          'roll': 0.0,
+          'leftEye': eye(180, 260, p > 0.5 ? 6 : 1),
+          'rightEye': eye(300, 260, p > 0.5 ? 6 : 1),
+          'upperLipBottom': [220.0, 400.0, 240.0, 401.0, 260.0, 400.0],
+          'lowerLipTop': [220.0, 404.0, 240.0, 405.0, 260.0, 404.0],
+        };
+    await tester.runAsync(() async {
+      Future<void> play(int ms, double p) async {
+        final end = DateTime.now().add(Duration(milliseconds: ms));
+        while (DateTime.now().isBefore(end)) {
+          faces.add(frame(p));
+          await Future<void>.delayed(const Duration(milliseconds: 83));
+        }
+      }
+
+      await play(6000, 0.95);
+      await play(2600, 0.04);
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(s.attention.isTracking, isTrue, reason: 'background frames reach the tracker');
+    expect(s.alertState.activeAlert, isNot(DrowsinessLevel.normal), reason: 'closed eyes alert in background');
+    expect(_alarms(calls), greaterThan(0));
+
+    // Back in the app: native camera stopped, in-app camera restarted.
+    await tester.runAsync(() => s.onAppResumed());
+    expect(calls.where((c) => c.method == 'stopBackgroundCamera'), isNotEmpty);
+    expect(cam.state, CameraState.running);
+    await tester.runAsync(() => s.stopSession());
     await tester.pump(const Duration(seconds: 1));
-  });
+  }, timeout: const Timeout(Duration(seconds: 40)));
 }

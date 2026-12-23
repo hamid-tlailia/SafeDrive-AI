@@ -1085,4 +1085,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ringTapToEnd => 'Tap to end';
+
+  @override
+  String get permMissingTitle => 'Some permissions are off';
+
+  @override
+  String get permMissingText =>
+      'For SafeDrive AI to work fully (drowsiness detection in the background, alerts, emergency messages), turn on:';
+
+  @override
+  String get permLater => 'Later';
 }

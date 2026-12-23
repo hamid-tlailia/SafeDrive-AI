@@ -78,15 +78,7 @@ class _PermissionsIntroScreenState extends State<PermissionsIntroScreen> with Wi
   Widget build(BuildContext context) {
     final l = context.l10n;
     final app = context.scope.app;
-    (String, String, IconData) info(AppPermission p) => switch (p) {
-          AppPermission.camera => (l.permCamera, l.permWhyCamera, Icons.videocam_rounded),
-          AppPermission.location => (l.permLocation, l.permWhyLocation, Icons.location_on_rounded),
-          AppPermission.activity => (l.permActivity, l.permWhyActivity, Icons.directions_car_rounded),
-          AppPermission.notifications => (l.permNotifications, l.permWhyNotifications, Icons.notifications_rounded),
-          AppPermission.sms => (l.permSms, l.permWhySms, Icons.sms_rounded),
-          AppPermission.phone => (l.permPhone, l.permWhyPhone, Icons.call_rounded),
-          AppPermission.overlay => (l.permOverlay, l.permWhyOverlay, Icons.picture_in_picture_alt_rounded),
-        };
+    (String, String, IconData) info(AppPermission p) => permissionInfo(l, p);
     final allGranted = _perm.isNotEmpty && _perm.values.every((s) => s.isGranted);
     return ListenableBuilder(
       listenable: app,
@@ -111,7 +103,7 @@ class _PermissionsIntroScreenState extends State<PermissionsIntroScreen> with Wi
                       ]),
                     ),
                   for (final e in _perm.entries)
-                    _IntroPermRow(
+                    PermissionRow(
                       key: ValueKey('perm-${e.key.name}'),
                       title: info(e.key).$1,
                       why: info(e.key).$2,
@@ -147,8 +139,150 @@ class _PermissionsIntroScreenState extends State<PermissionsIntroScreen> with Wi
   }
 }
 
-class _IntroPermRow extends StatelessWidget {
-  const _IntroPermRow({
+/// Name, reason and icon of a permission, as the driver sees it.
+(String, String, IconData) permissionInfo(AppLocalizations l, AppPermission p) => switch (p) {
+      AppPermission.camera => (l.permCamera, l.permWhyCamera, Icons.videocam_rounded),
+      AppPermission.location => (l.permLocation, l.permWhyLocation, Icons.location_on_rounded),
+      AppPermission.activity => (l.permActivity, l.permWhyActivity, Icons.directions_car_rounded),
+      AppPermission.notifications => (l.permNotifications, l.permWhyNotifications, Icons.notifications_rounded),
+      AppPermission.sms => (l.permSms, l.permWhySms, Icons.sms_rounded),
+      AppPermission.phone => (l.permPhone, l.permWhyPhone, Icons.call_rounded),
+      AppPermission.overlay => (l.permOverlay, l.permWhyOverlay, Icons.picture_in_picture_alt_rounded),
+    };
+
+/// Permissions that are off, read once. Empty when all are on or when the
+/// status cannot be read (never claims a permission is off without knowing).
+Future<List<AppPermission>> missingPermissions(PermissionService svc) async {
+  try {
+    final st = await svc.statuses();
+    return [for (final e in st.entries) if (!e.value.isGranted) e.key];
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Opening the app with some permissions off: a window listing only those,
+/// each with its own button. Nothing is requested without a tap. Closes by
+/// itself once all of them are on; "Later" closes it until the next launch.
+class MissingPermissionsDialog extends StatefulWidget {
+  const MissingPermissionsDialog({super.key, required this.service});
+  final PermissionService service;
+
+  /// Shows the window if at least one permission is off.
+  static Future<void> showIfNeeded(BuildContext context, PermissionService svc) async {
+    final missing = await missingPermissions(svc);
+    if (missing.isEmpty || !context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => MissingPermissionsDialog(service: svc),
+    );
+  }
+
+  @override
+  State<MissingPermissionsDialog> createState() => _MissingPermissionsDialogState();
+}
+
+class _MissingPermissionsDialogState extends State<MissingPermissionsDialog> with WidgetsBindingObserver {
+  Map<AppPermission, PermissionStatus> _perm = {};
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from system settings (overlay, permanently denied): re-read.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    Map<AppPermission, PermissionStatus> p;
+    try {
+      p = await widget.service.statuses();
+    } catch (_) {
+      p = {};
+    }
+    if (!mounted) return;
+    final off = {for (final e in p.entries) if (!e.value.isGranted) e.key: e.value};
+    if (off.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _perm = off);
+  }
+
+  Future<void> _enable(AppPermission p, PermissionStatus st) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (st.isPermanentlyDenied) {
+        await widget.service.openSystemSettings();
+      } else {
+        await widget.service.request(p);
+      }
+    } catch (_) {
+      // The row keeps showing "not allowed".
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      await _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final size = MediaQuery.sizeOf(context);
+    return AlertDialog(
+      key: const ValueKey('missing-perms'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      title: Row(children: [
+        Icon(Icons.warning_amber_rounded, color: AppColors.orange),
+        const SizedBox(width: 8),
+        Expanded(child: Text(l.permMissingTitle)),
+      ]),
+      content: SizedBox(
+        width: size.width,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: size.height * 0.55),
+          child: ListView(shrinkWrap: true, children: [
+            Text(l.permMissingText, style: TextStyle(color: AppColors.textMuted, height: 1.5)),
+            const SizedBox(height: 12),
+            for (final e in _perm.entries)
+              PermissionRow(
+                key: ValueKey('missing-${e.key.name}'),
+                title: permissionInfo(l, e.key).$1,
+                why: permissionInfo(l, e.key).$2,
+                icon: permissionInfo(l, e.key).$3,
+                status: e.value,
+                onEnable: _busy ? null : () => _enable(e.key, e.value),
+              ),
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('missing-later'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l.permLater),
+        ),
+      ],
+    );
+  }
+}
+
+class PermissionRow extends StatelessWidget {
+  const PermissionRow({
     super.key,
     required this.title,
     required this.why,

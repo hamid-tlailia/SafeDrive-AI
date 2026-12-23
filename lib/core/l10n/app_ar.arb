@@ -371,5 +371,8 @@
   "endSessionText": "سيتوقف تتبع الانتباه وتنتهي الرحلة الحالية.",
   "endSessionConfirm": "إنهاء",
   "ringTapToStart": "اضغط للبدء",
-  "ringTapToEnd": "اضغط للإنهاء"
+  "ringTapToEnd": "اضغط للإنهاء",
+  "permMissingTitle": "بعض الأذونات مغلقة",
+  "permMissingText": "ليعمل SafeDrive AI بالكامل (كشف النعاس في الخلفية، التنبيهات، رسائل الطوارئ)، فعّل الأذونات التالية:",
+  "permLater": "لاحقاً"
 }

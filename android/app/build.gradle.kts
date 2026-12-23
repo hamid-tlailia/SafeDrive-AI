@@ -72,6 +72,12 @@ flutter {
 dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("androidx.core:core-ktx:1.16.0")
+    // Background attention camera (no preview). Same versions the camera and
+    // ML Kit plugins already bundle, so nothing new is added to the app.
+    implementation("androidx.camera:camera-core:1.6.2")
+    implementation("androidx.camera:camera-camera2:1.6.2")
+    implementation("androidx.camera:camera-lifecycle:1.6.2")
+    implementation("com.google.mlkit:face-detection:16.1.7")
     // JVM unit tests of pure native logic only; not packaged in the app.
     testImplementation("junit:junit:4.13.2")
 }

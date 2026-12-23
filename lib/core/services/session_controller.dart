@@ -182,7 +182,13 @@ class SessionController extends ChangeNotifier {
             MotionContext.unknown => 'AUTHORIZED (motion unknown in session: fail-safe red for closure >= 2 s)',
           },
       };
-  bool get isMonitoring => camera.state == CameraState.running;
+  bool get isMonitoring => camera.state == CameraState.running || _bgCamera;
+
+  /// True while the native background camera (no preview) supplies the face
+  /// samples because the app is not on screen.
+  bool _bgCamera = false;
+  StreamSubscription<Map<Object?, Object?>>? _bgSub;
+  int _bgFrames = 0;
 
   // ---------------------------------------------------------------------
   // Lifecycle
@@ -315,11 +321,6 @@ class SessionController extends ChangeNotifier {
     await camera.start(_settings.cameraLens);
     if (camera.state == CameraState.running) {
       await native.startForegroundService(camera: true);
-      // Keep the camera running if the driver switches to another app
-      // (maps, music): otherwise Android closes it with the app's window
-      // and closed eyes go unnoticed in the background.
-      final kept = await native.setBackgroundCamera(true);
-      diagLog.add('background camera: ${kept ? 'on' : 'unavailable'}');
       if (_settings.keepScreenOn) await native.setKeepScreenOn(true);
     }
     notifyListeners();
@@ -327,7 +328,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> stopMonitoring() async {
     monitoringRequested = false;
-    await native.setBackgroundCamera(false);
+    await _stopBackgroundCamera();
     await camera.stop();
     await native.setKeepScreenOn(false);
     attention = AttentionSnapshot.initial(DateTime.now());
@@ -366,21 +367,41 @@ class SessionController extends ChangeNotifier {
 
   /// App moved to background/foreground (camera is released in background
   /// unless the OS keeps it alive via the camera foreground service).
-  int _framesAtPause = 0;
-
-  /// Diagnostics: proves the camera keeps running while the app is in the
-  /// background (frame counts only, no images).
+  /// Leaving the app with monitoring on: the in-app camera cannot keep
+  /// running (its preview needs the screen), so hand over to the native
+  /// background camera, which feeds the same tracker and alert rules.
   Future<void> onAppPaused() async {
-    _framesAtPause = camera.stats.framesProcessed;
-    if (monitoringRequested) diagLog.add('app background: camera=${camera.state.name}');
+    if (!monitoringRequested || camera.state != CameraState.running || _bgCamera) return;
+    await camera.stop();
+    _bgFrames = 0;
+    _bgSub = native.backgroundFaces().listen((e) {
+      final sample = faceSampleFromEvent(e);
+      if (sample == null) return;
+      _bgFrames++;
+      _onFaceSample(sample);
+    });
+    final r = await native.startBackgroundCamera(front: _settings.cameraLens == CameraLens.front);
+    _bgCamera = r == 'ok';
+    diagLog.add('app background: background camera ${r ?? 'unavailable'}');
+    if (!_bgCamera) {
+      await _bgSub?.cancel();
+      _bgSub = null;
+    }
+    notifyListeners();
   }
 
+  Future<void> _stopBackgroundCamera() async {
+    if (!_bgCamera && _bgSub == null) return;
+    _bgCamera = false;
+    await native.stopBackgroundCamera();
+    await _bgSub?.cancel();
+    _bgSub = null;
+    diagLog.add('background camera stopped: frames analysed=$_bgFrames');
+  }
 
   Future<void> onAppResumed() async {
-    if (monitoringRequested) {
-      diagLog.add('app foreground: camera=${camera.state.name} '
-          'frames in background=${camera.stats.framesProcessed - _framesAtPause}');
-    }
+    // Back on screen: the in-app camera takes over again (restarted below).
+    await _stopBackgroundCamera();
     final action = await native.consumeLaunchAction();
     if (action == 'start_monitoring') {
       drivePromptPending = false;

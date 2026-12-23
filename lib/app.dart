@@ -16,6 +16,7 @@ import 'features/emergency/domain/emergency_models.dart';
 import 'features/emergency/domain/emergency_workflow.dart';
 import 'features/emergency/presentation/emergency_screens.dart';
 import 'features/profile/presentation/profile_screens.dart';
+import 'core/services/permission_service.dart';
 import 'features/settings/presentation/permissions_screen.dart';
 import 'features/settings/presentation/settings_pages.dart';
 import 'features/settings/presentation/settings_screen.dart';
@@ -75,10 +76,7 @@ class _SafeDriveAppState extends State<SafeDriveApp> with WidgetsBindingObserver
           theme: AppTheme.build(variant),
           locale: Locale(app.settings.locale),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
+          localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
           onGenerateRoute: _route,
           initialRoute: Routes.home,
           builder: (context, child) => AlertHost(child: child!),
@@ -155,21 +153,23 @@ class AlertHost extends StatelessWidget {
         uiAlertTrace.report(key);
         // "Turn on tracking?" only when nothing safety-critical is showing.
         final showPrompt = overlay == null && sc.session.drivePromptPending && !sc.session.isMonitoring;
-        return Stack(children: [
-          child,
-          if (showPrompt) const DrivePromptCard(),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            child: overlay == null
-                ? const SizedBox.shrink(key: ValueKey('none'))
-                : KeyedSubtree(
-                    key: ValueKey(key),
-                    child: HeroControllerScope.none(
-                      child: Navigator(onGenerateRoute: (_) => PageRouteBuilder(pageBuilder: (_, _, _) => overlay!)),
+        return Stack(
+          children: [
+            child,
+            if (showPrompt) const DrivePromptCard(),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: overlay == null
+                  ? const SizedBox.shrink(key: ValueKey('none'))
+                  : KeyedSubtree(
+                      key: ValueKey(key),
+                      child: HeroControllerScope.none(
+                        child: Navigator(onGenerateRoute: (_) => PageRouteBuilder(pageBuilder: (_, _, _) => overlay!)),
+                      ),
                     ),
-                  ),
-          ),
-        ]);
+            ),
+          ],
+        );
       },
     );
   }
@@ -177,12 +177,32 @@ class AlertHost extends StatelessWidget {
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
+
+  /// Injectable for tests.
+  @visibleForTesting
+  static PermissionService? permissions;
+
+  /// Tests: allow the launch check to run again.
+  @visibleForTesting
+  static void resetLaunchCheck() => _HomeShellState._permsChecked = false;
+
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+
+  /// Once per app launch: list any permission that is off.
+  static bool _permsChecked = false;
+
+  void _checkPermissionsOnce() {
+    if (_permsChecked) return;
+    _permsChecked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) MissingPermissionsDialog.showIfNeeded(context, HomeShell.permissions ?? PermissionService());
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +213,7 @@ class _HomeShellState extends State<HomeShell> {
         if (app.needsOnboarding) return const OnboardingScreen();
         // First launch: the list of permissions, once.
         if (app.needsPermissionsIntro) return const PermissionsIntroScreen();
+        _checkPermissionsOnce();
         return _shell(context);
       },
     );
@@ -231,40 +252,50 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          color: AppColors.bgElevated,
-          border: Border(top: BorderSide(color: AppColors.borderSoft)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 64,
-            child: Row(children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: Semantics(
-                    selected: i == index,
-                    button: true,
-                    label: items[i].$2,
-                    child: InkWell(
-                      onTap: () => onTap(i),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Icon(items[i].$1,
-                            color: i == index ? AppColors.cyan : AppColors.textMuted,
-                            size: 26,
-                            shadows: i == index ? [Shadow(color: AppColors.cyan, blurRadius: 12)] : null),
+    decoration: BoxDecoration(
+      color: AppColors.bgElevated,
+      border: Border(top: BorderSide(color: AppColors.borderSoft)),
+    ),
+    child: SafeArea(
+      top: false,
+      child: SizedBox(
+        height: 64,
+        child: Row(
+          children: [
+            for (var i = 0; i < items.length; i++)
+              Expanded(
+                child: Semantics(
+                  selected: i == index,
+                  button: true,
+                  label: items[i].$2,
+                  child: InkWell(
+                    onTap: () => onTap(i),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          items[i].$1,
+                          color: i == index ? AppColors.cyan : AppColors.textMuted,
+                          size: 26,
+                          shadows: i == index ? [Shadow(color: AppColors.cyan, blurRadius: 12)] : null,
+                        ),
                         const SizedBox(height: 2),
-                        Text(items[i].$2,
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: i == index ? FontWeight.w700 : FontWeight.w500,
-                                color: i == index ? AppColors.cyan : AppColors.textMuted)),
-                      ]),
+                        Text(
+                          items[i].$2,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: i == index ? FontWeight.w700 : FontWeight.w500,
+                            color: i == index ? AppColors.cyan : AppColors.textMuted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-            ]),
-          ),
+              ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }

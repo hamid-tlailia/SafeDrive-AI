@@ -38,12 +38,14 @@ class NativeCapabilities {
 /// Every method fails safe: on error it reports "unavailable"/false rather
 /// than pretending success.
 class NativeBridge {
-  NativeBridge({MethodChannel? channel, EventChannel? activity})
+  NativeBridge({MethodChannel? channel, EventChannel? activity, EventChannel? faces})
       : _ch = channel ?? const MethodChannel('qa.safedrive/native'),
-        _activity = activity ?? const EventChannel('qa.safedrive/activity');
+        _activity = activity ?? const EventChannel('qa.safedrive/activity'),
+        _faces = faces ?? const EventChannel('qa.safedrive/bgface');
 
   final MethodChannel _ch;
   final EventChannel _activity;
+  final EventChannel _faces;
 
   Future<T?> _call<T>(String m, [Map<String, Object?>? args]) async {
     try {
@@ -114,11 +116,18 @@ class NativeBridge {
 
   Future<void> stopAlarm() => _call<void>('stopAlarm');
 
-  /// Monitoring on/off: keep the camera running while the app is in the
-  /// background (held by the camera foreground service). Returns false if
-  /// the platform could not apply it.
-  Future<bool> setBackgroundCamera(bool keep) async =>
-      await _call<bool>('setBackgroundCamera', {'keep': keep}) ?? false;
+  /// Background attention camera (native, no preview), used while the app
+  /// is not on screen. Returns "ok" or "error:reason" (null: unavailable).
+  Future<String?> startBackgroundCamera({required bool front}) =>
+      _call<String>('startBackgroundCamera', {'front': front});
+
+  Future<void> stopBackgroundCamera() => _call<void>('stopBackgroundCamera');
+
+  /// Raw face values from the background camera (one map per frame).
+  Stream<Map<Object?, Object?>> backgroundFaces() => _faces
+      .receiveBroadcastStream()
+      .where((e) => e is Map)
+      .map((e) => (e as Map).cast<Object?, Object?>());
 
   /// Drowsiness alert level for the small window shown over other apps
   /// while SafeDrive is in the background: 0 none, 1 early, 2 critical.

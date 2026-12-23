@@ -417,22 +417,23 @@ class CameraFaceAnalyzer extends ChangeNotifier {
       f.contours[t]?.points.map((p) => P2(p.x.toDouble(), p.y.toDouble())).toList() ?? const [];
 
   FaceSample _toSample(Face f, DateTime now, double w, double h) {
-    final le = eyeAspectRatio(_pts(f, FaceContourType.leftEye));
-    final re = eyeAspectRatio(_pts(f, FaceContourType.rightEye));
-    final ears = [le, re].whereType<double>().toList();
-    final ear = ears.isEmpty ? null : ears.reduce((a, b) => a + b) / ears.length;
+    final sample = faceSampleFrom(
+      time: now,
+      imageWidth: w,
+      faceWidth: f.boundingBox.width,
+      leftEye: _pts(f, FaceContourType.leftEye),
+      rightEye: _pts(f, FaceContourType.rightEye),
+      upperLipBottom: _pts(f, FaceContourType.upperLipBottom),
+      lowerLipTop: _pts(f, FaceContourType.lowerLipTop),
+      leftEyeOpen: f.leftEyeOpenProbability,
+      rightEyeOpen: f.rightEyeOpenProbability,
+      pitch: f.headEulerAngleX,
+      yaw: f.headEulerAngleY,
+      roll: f.headEulerAngleZ,
+    );
+    final le = sample.leftEar, re = sample.rightEar, mar = sample.mar, quality = sample.quality;
     final lp = f.leftEyeOpenProbability, rp = f.rightEyeOpenProbability;
-    final probs = [lp, rp].whereType<double>().toList();
-    final prob = probs.isEmpty ? null : probs.reduce((a, b) => a + b) / probs.length;
-    final mar = mouthAspectRatio(_pts(f, FaceContourType.upperLipBottom), _pts(f, FaceContourType.lowerLipTop));
-
-    // Detection quality: face size and availability of eye data. Head pose is
-    // NOT penalised here: looking away is itself a signal; the tracker decides
-    // when the eyes are measurable.
     final sizeRatio = f.boundingBox.width / w;
-    final sizeQ = ((sizeRatio - 0.12) / (0.28 - 0.12)).clamp(0.0, 1.0);
-    final eyeQ = (ear != null || prob != null) ? 1.0 : 0.0;
-    final quality = (0.2 + 0.8 * sizeQ) * eyeQ;
 
     stats
       ..faceWidthRatio = sizeRatio
@@ -457,20 +458,95 @@ class CameraFaceAnalyzer extends ChangeNotifier {
     final b = f.boundingBox;
     overlay = FaceOverlay(box: Rect.fromLTRB(b.left / w, b.top / h, b.right / w, b.bottom / h), points: pts);
 
-    return FaceSample(
-      time: now,
-      facePresent: true,
-      quality: quality,
-      ear: ear,
-      eyeOpenProbability: prob,
-      leftEyeOpenProbability: lp,
-      rightEyeOpenProbability: rp,
-      leftEar: le,
-      rightEar: re,
-      mar: mar,
-      pitch: f.headEulerAngleX,
-      yaw: f.headEulerAngleY,
-      roll: f.headEulerAngleZ,
-    );
+    return sample;
   }
+}
+
+/// One face measurement from raw detector values. Shared by the in-app
+/// camera and the background camera (native, no preview), so the same
+/// rules apply in both. Coordinates are in pixels of the upright image.
+FaceSample faceSampleFrom({
+  required DateTime time,
+  required double imageWidth,
+  required double faceWidth,
+  required List<P2> leftEye,
+  required List<P2> rightEye,
+  required List<P2> upperLipBottom,
+  required List<P2> lowerLipTop,
+  double? leftEyeOpen,
+  double? rightEyeOpen,
+  double? pitch,
+  double? yaw,
+  double? roll,
+}) {
+  final le = eyeAspectRatio(leftEye);
+  final re = eyeAspectRatio(rightEye);
+  final ears = [le, re].whereType<double>().toList();
+  final ear = ears.isEmpty ? null : ears.reduce((a, b) => a + b) / ears.length;
+  final probs = [leftEyeOpen, rightEyeOpen].whereType<double>().toList();
+  final prob = probs.isEmpty ? null : probs.reduce((a, b) => a + b) / probs.length;
+  final mar = mouthAspectRatio(upperLipBottom, lowerLipTop);
+
+  // Detection quality: face size and availability of eye data. Head pose is
+  // NOT penalised here: looking away is itself a signal; the tracker decides
+  // when the eyes are measurable.
+  final sizeRatio = imageWidth <= 0 ? 0.0 : faceWidth / imageWidth;
+  final sizeQ = ((sizeRatio - 0.12) / (0.28 - 0.12)).clamp(0.0, 1.0);
+  final eyeQ = (ear != null || prob != null) ? 1.0 : 0.0;
+  final quality = (0.2 + 0.8 * sizeQ) * eyeQ;
+
+  return FaceSample(
+    time: time,
+    facePresent: true,
+    quality: quality,
+    ear: ear,
+    eyeOpenProbability: prob,
+    leftEyeOpenProbability: leftEyeOpen,
+    rightEyeOpenProbability: rightEyeOpen,
+    leftEar: le,
+    rightEar: re,
+    mar: mar,
+    pitch: pitch,
+    yaw: yaw,
+    roll: roll,
+  );
+}
+
+List<P2> _pairs(Object? flat) {
+  if (flat is! List) return const [];
+  final out = <P2>[];
+  for (var i = 0; i + 1 < flat.length; i += 2) {
+    final x = flat[i], y = flat[i + 1];
+    if (x is num && y is num) out.add(P2(x.toDouble(), y.toDouble()));
+  }
+  return out;
+}
+
+double? _num(Object? v) => v is num ? v.toDouble() : null;
+
+/// Face sample from one background-camera event (see BackgroundFaceCamera.kt).
+/// Returns null for malformed events or detector errors.
+FaceSample? faceSampleFromEvent(Map<Object?, Object?> e) {
+  final t = e['time'];
+  if (t is! int) return null;
+  final time = DateTime.fromMillisecondsSinceEpoch(t);
+  if (e['error'] == true) return null;
+  if (e['face'] != true) return FaceSample.noFace(time);
+  final w = _num(e['w']);
+  final boxW = _num(e['boxW']);
+  if (w == null || boxW == null) return null;
+  return faceSampleFrom(
+    time: time,
+    imageWidth: w,
+    faceWidth: boxW,
+    leftEye: _pairs(e['leftEye']),
+    rightEye: _pairs(e['rightEye']),
+    upperLipBottom: _pairs(e['upperLipBottom']),
+    lowerLipTop: _pairs(e['lowerLipTop']),
+    leftEyeOpen: _num(e['lp']),
+    rightEyeOpen: _num(e['rp']),
+    pitch: _num(e['pitch']),
+    yaw: _num(e['yaw']),
+    roll: _num(e['roll']),
+  );
 }

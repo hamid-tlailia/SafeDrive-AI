@@ -1074,4 +1074,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get ringTapToEnd => 'اضغط للإنهاء';
+
+  @override
+  String get permMissingTitle => 'بعض الأذونات مغلقة';
+
+  @override
+  String get permMissingText =>
+      'ليعمل SafeDrive AI بالكامل (كشف النعاس في الخلفية، التنبيهات، رسائل الطوارئ)، فعّل الأذونات التالية:';
+
+  @override
+  String get permLater => 'لاحقاً';
 }

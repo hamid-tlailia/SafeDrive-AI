@@ -31,6 +31,7 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
     private val ctx: Context = activity.applicationContext
     private val channel = MethodChannel(messenger, "qa.safedrive/native")
     private val activityChannel = EventChannel(messenger, "qa.safedrive/activity")
+    private val faceChannel = EventChannel(messenger, "qa.safedrive/bgface")
     private val alarm = AlarmPlayer(ctx)
     private val sms = SmsSender(ctx)
 
@@ -40,6 +41,15 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
         AlertOverlay.onAcknowledge = {
             runCatching { channel.invokeMethod("alertAcknowledged", null) }
         }
+        faceChannel.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                BackgroundFaceCamera.sink = events
+            }
+
+            override fun onCancel(arguments: Any?) {
+                BackgroundFaceCamera.sink = null
+            }
+        })
         activityChannel.setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                 ActivityRecognitionReceiver.sink = events
@@ -56,6 +66,9 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
         AlertOverlay.setLevel(ctx, AlertOverlay.NONE)
         channel.setMethodCallHandler(null)
         activityChannel.setStreamHandler(null)
+        faceChannel.setStreamHandler(null)
+        BackgroundFaceCamera.sink = null
+        BackgroundFaceCamera.stop()
         ActivityRecognitionReceiver.sink = null
         alarm.stop()
     }
@@ -120,13 +133,14 @@ class NativeBridge(private val activity: Activity, messenger: BinaryMessenger) :
 
                 "stopAlarm" -> { alarm.stop(); result.success(null) }
 
-                // Monitoring on/off: keep the camera bound while the app is in
-                // the background (camera foreground service holds it).
-                "setBackgroundCamera" -> {
-                    val keep = call.argument<Boolean>("keep") ?: false
-                    (activity as? MainActivity)?.setKeepCameraInBackground(keep)
-                    result.success(activity is MainActivity)
+                // Attention camera while the app is in the background (no
+                // preview; held by the camera foreground service).
+                "startBackgroundCamera" -> {
+                    val front = call.argument<Boolean>("front") ?: true
+                    BackgroundFaceCamera.start(ctx, front) { r -> result.success(r) }
                 }
+
+                "stopBackgroundCamera" -> { BackgroundFaceCamera.stop(); result.success(null) }
 
                 // 0 none, 1 early, 2 critical: small window over other apps
                 // while the app is in the background.

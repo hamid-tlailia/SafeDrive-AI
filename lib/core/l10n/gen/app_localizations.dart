@@ -2098,6 +2098,24 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'اضغط للإنهاء'**
   String get ringTapToEnd;
+
+  /// No description provided for @permMissingTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'بعض الأذونات مغلقة'**
+  String get permMissingTitle;
+
+  /// No description provided for @permMissingText.
+  ///
+  /// In ar, this message translates to:
+  /// **'ليعمل SafeDrive AI بالكامل (كشف النعاس في الخلفية، التنبيهات، رسائل الطوارئ)، فعّل الأذونات التالية:'**
+  String get permMissingText;
+
+  /// No description provided for @permLater.
+  ///
+  /// In ar, this message translates to:
+  /// **'لاحقاً'**
+  String get permLater;
 }
 
 class _AppLocalizationsDelegate
